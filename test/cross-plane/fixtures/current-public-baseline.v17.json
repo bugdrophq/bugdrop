@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 17,
+  "description": "Czech widget localization. Sorted path + NUL + bytes + NUL.",
+  "fileCount": 159,
+  "sha256": "6a1f257fd7c5115f01b162c64261ec63a28340bb5fe4f147a9ce92ebcd1903e6",
+  "approvedDelta": {
+    "previousBaseline": "current-public-baseline.v16.json",
+    "previousSha256": "3961dec0c007637a04173e337d31ca7ecb2508f30b8111c22294276a8530705e",
+    "baseCommit": "fa88b9845380c06f71e85602abda0a8018834f2a",
+    "changedPublicSources": ["src/widget/i18n.ts", "src/widget/locales/cs.ts"],
+    "reason": "Adds and registers the Czech widget dictionary for issue #184."
+  }
+}

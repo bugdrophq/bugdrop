@@ -17,6 +17,7 @@ import modalColors from './fixtures/current-public-baseline.v13.json';
 import additions from './fixtures/current-public-baseline.v14.json';
 import feedbackTab from './fixtures/current-public-baseline.v15.json';
 import areaScroll from './fixtures/current-public-baseline.v16.json';
+import czechLocale from './fixtures/current-public-baseline.v17.json';
 
 function isPublicPath(path: string): boolean {
   return (
@@ -242,19 +243,39 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
     );
   }, 30_000);
 
-  it('limits scrolled area capture to its declared public source delta', () => {
+  it('pins the v16 public tree before adding Czech', () => {
+    const commit = czechLocale.approvedDelta.baseCommit;
+    expect(czechLocale.approvedDelta.previousBaseline).toBe('current-public-baseline.v16.json');
+    expect(czechLocale.approvedDelta.previousSha256).toBe(areaScroll.sha256);
+    const paths = publicFilesAt(commit);
+    const changed = execFileSync(
+      'git',
+      ['diff', '--name-only', '--no-renames', '-z', areaScroll.approvedDelta.baseCommit, commit],
+      { encoding: 'utf8' }
+    )
+      .split('\0')
+      .filter(isPublicPath)
+      .sort();
+    expect(changed).toEqual(areaScroll.approvedDelta.changedPublicSources);
+    expect(paths.length).toBe(areaScroll.fileCount);
+    expect(fingerprint(paths, path => execFileSync('git', ['show', `${commit}:${path}`]))).toBe(
+      areaScroll.sha256
+    );
+  }, 30_000);
+
+  it('limits Czech localization to its declared public source delta', () => {
     const paths = publicFiles();
-    const base = areaScroll.approvedDelta.baseCommit;
+    const base = czechLocale.approvedDelta.baseCommit;
     const prior = publicFilesAt(base);
     const changed = paths.filter(
       path =>
         !prior.includes(path) ||
         !readFileSync(path).equals(execFileSync('git', ['show', `${base}:${path}`]))
     );
-    expect(changed).toEqual(areaScroll.approvedDelta.changedPublicSources);
+    expect(changed).toEqual(czechLocale.approvedDelta.changedPublicSources);
     expect(prior.filter(path => !paths.includes(path))).toEqual([]);
-    expect(paths.length).toBe(areaScroll.fileCount);
-    expect(fingerprint(paths, readFileSync)).toBe(areaScroll.sha256);
+    expect(paths.length).toBe(czechLocale.fileCount);
+    expect(fingerprint(paths, readFileSync)).toBe(czechLocale.sha256);
   }, 30_000);
 
   it.each([
@@ -266,11 +287,13 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
     'src/widget/ui.ts',
     'src/widget/capture-flow.ts',
     'src/widget/area-capture-scroll.ts',
+    'src/widget/i18n.ts',
+    'src/widget/locales/cs.ts',
   ])('detects a public boundary mutation in %s', target => {
     const hash = fingerprint(publicFiles(), path => {
       const bytes = readFileSync(path);
       return path === target ? Buffer.concat([bytes, Buffer.from('\nMANAGED_MUTATION')]) : bytes;
     });
-    expect(hash).not.toBe(areaScroll.sha256);
+    expect(hash).not.toBe(czechLocale.sha256);
   });
 });
