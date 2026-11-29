@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Page, type Route } from '@playwright/test';
 
 const appOrigin = 'https://fixture-app.localhost';
+const appHtml = '<!doctype html><button id="host">Host app</button>';
 const widgetOrigin = 'https://managed-widget.localhost';
 export const submissionUrl = `${widgetOrigin}/v1/submissions`;
 export const applicationId = 'app_managed_browser_fixture';
@@ -21,6 +22,30 @@ export type FixtureWindow = Window & {
   controller: Controller;
   bindings: Binding[];
 };
+
+export async function setupClassicEntryPoint(page: Page) {
+  const widget = await readFile('public/widget.js');
+  const script =
+    '<script src="/widget.js" data-repo="example/fixture" data-welcome="false" data-font="system-ui"></script>';
+  await page.route('**/*', async route => {
+    const request = route.request();
+    if (request.isNavigationRequest() && request.url() === `${appOrigin}/`) {
+      return route.fulfill({ contentType: 'text/html', body: appHtml + script });
+    }
+    if (request.resourceType() === 'script' && request.url() === `${appOrigin}/widget.js`) {
+      return route.fulfill({ contentType: 'application/javascript', body: widget });
+    }
+    if (request.method() === 'GET' && request.url() === `${appOrigin}/api/check/example/fixture`) {
+      return route.fulfill({ json: { installed: true, appName: 'Fixture', isPublic: false } });
+    }
+    await route.abort();
+    throw new Error(
+      `Unexpected ${request.method()} request in the Classic fixture: ${request.url()}`
+    );
+  });
+  await page.goto(appOrigin);
+  return page.locator('#bugdrop-host');
+}
 
 export async function setupEntryPoint(
   page: Page,
@@ -52,7 +77,7 @@ export async function setupEntryPoint(
     if (url === `${appOrigin}/` && request.isNavigationRequest()) {
       return route.fulfill({
         contentType: 'text/html',
-        body: '<!doctype html><button id="host">Host app</button>',
+        body: appHtml,
       });
     }
     if (url === widgetUrl && request.resourceType() === 'script') {
