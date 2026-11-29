@@ -1,3 +1,4 @@
+import { resolveWidgetLocale } from './locale';
 import { cs } from './locales/cs';
 import { de } from './locales/de';
 import { en } from './locales/en';
@@ -163,28 +164,7 @@ export function escapeWidgetText(value: string): string {
 }
 
 export function resolveLocale(raw: string | undefined | null): SupportedLocale {
-  if (!raw) return 'en';
-  const normalized = raw.replace(/_/g, '-');
-  // Chinese needs script and region information: bare zh and Traditional Chinese are unsupported.
-  if (/^zh(?:-|$)/i.test(normalized)) {
-    try {
-      const locale = new Intl.Locale(normalized);
-      if (
-        locale.language === 'zh' &&
-        (locale.script === 'Hans' || (!locale.script && locale.region === 'CN'))
-      )
-        return 'zh-CN';
-    } catch {
-      // Invalid tags use the same unsupported-locale fallback below.
-    }
-    console.warn(`[BugDrop] Unsupported data-locale "${raw}"; falling back to English.`);
-    return 'en';
-  }
-  // Accept both BCP 47 ("nl-NL") and POSIX/Symfony ("nl_NL") region formats.
-  const base = raw.toLowerCase().split(/[-_]/)[0];
-  if (Object.prototype.hasOwnProperty.call(DICTIONARIES, base)) return base as SupportedLocale;
-  console.warn(`[BugDrop] Unsupported data-locale "${raw}"; falling back to English.`);
-  return 'en';
+  return resolveWidgetLocale(raw, DICTIONARIES);
 }
 
 // The widget is a per-page singleton, so module-level locale state is acceptable.

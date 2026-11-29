@@ -1,4 +1,5 @@
 import type { WidgetStrings } from '../i18n';
+import { csFeedback } from './shared-feedback';
 
 // Czech has three integer forms: 1, 2-4, and everything else (so 22 takes the "many" form).
 function plural(count: number, one: string, few: string, many: string): string {
@@ -7,8 +8,8 @@ function plural(count: number, one: string, few: string, many: string): string {
 }
 
 export const cs: WidgetStrings = {
+  ...csFeedback,
   // Trigger button & pull tab
-  triggerLabel: 'Zpětná vazba',
   triggerAriaLabel: 'Nahlásit chybu nebo odeslat zpětnou vazbu',
   dismissButtonAriaLabel: 'Skrýt tlačítko zpětné vazby',
   pullTabAriaLabel: 'Zobrazit tlačítko zpětné vazby',
@@ -27,20 +28,14 @@ export const cs: WidgetStrings = {
   welcomeBodyLine2: 'Můžete přiložit i snímky obrazovky s poznámkami.',
   getStarted: 'Začít',
   // Feedback form
-  feedbackFormTitle: 'Odeslat zpětnou vazbu',
   categoryLabel: 'Kategorie',
-  categoryBug: 'Chyba',
-  categoryFeature: 'Návrh',
-  categoryQuestion: 'Dotaz',
   nameLabel: 'Jméno',
   namePlaceholder: 'Vaše jméno',
   emailLabel: 'E-mail',
   emailPlaceholder: 'vas@email.cz',
   prefilledEmailDisclosure:
     'Pokud zde tento e-mail ponecháte, bude uveden v GitHub issue. Můžete ho upravit nebo smazat.',
-  titleLabel: 'Název',
   titlePlaceholder: 'Stručný popis problému nebo návrhu',
-  descriptionLabel: 'Popis',
   descriptionPlaceholder: 'Uveďte další podrobnosti, postup k zopakování nebo souvislosti...',
   screenshotAutoNote:
     'Tento web při odeslání přiloží snímek celé stránky bez zobrazení náhledu. Před odesláním zkontrolujte, zda stránka neobsahuje citlivé údaje.',
@@ -62,7 +57,6 @@ export const cs: WidgetStrings = {
   uploadReadError: 'Soubor se nepodařilo načíst. Zkuste jiný.',
   removeAttachmentAriaLabel: (name: string) => `Odebrat ${name}`,
   // Common buttons
-  closeDialog: 'Zavřít',
   cancel: 'Zrušit',
   continueButton: 'Pokračovat',
   submit: 'Odeslat',
@@ -92,7 +86,6 @@ export const cs: WidgetStrings = {
     APP_NOT_INSTALLED: 'Aplikace GitHub není pro tento repozitář nainstalována.',
     ISSUE_CREATION_FAILED: 'Issue se nepodařilo vytvořit. Zkuste to prosím později.',
   },
-  tryAgain: 'Zkusit znovu',
   // Success modal
   successTitle: 'Zpětná vazba odeslána!',
   issueCreated: (issueNumberHtml: string) => `Issue ${issueNumberHtml} byla vytvořena.`,

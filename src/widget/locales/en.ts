@@ -1,8 +1,9 @@
 import type { WidgetStrings } from '../i18n';
+import { enFeedback } from './shared-feedback';
 
 export const en: WidgetStrings = {
+  ...enFeedback,
   // Trigger button & pull tab
-  triggerLabel: 'Feedback',
   triggerAriaLabel: 'Report a bug or send feedback',
   dismissButtonAriaLabel: 'Dismiss feedback button',
   pullTabAriaLabel: 'Show feedback button',
@@ -21,20 +22,14 @@ export const en: WidgetStrings = {
   welcomeBodyLine2: 'You can optionally include annotated screenshots.',
   getStarted: 'Get Started',
   // Feedback form
-  feedbackFormTitle: 'Send Feedback',
   categoryLabel: 'Category',
-  categoryBug: 'Bug',
-  categoryFeature: 'Feature',
-  categoryQuestion: 'Question',
   nameLabel: 'Name',
   namePlaceholder: 'Your name',
   emailLabel: 'Email',
   emailPlaceholder: 'your@email.com',
   prefilledEmailDisclosure:
     'This email will be included in the GitHub Issue if you leave it here. You can edit or clear it.',
-  titleLabel: 'Title',
   titlePlaceholder: 'Brief description of the issue or suggestion',
-  descriptionLabel: 'Description',
   descriptionPlaceholder: 'Provide additional details, steps to reproduce, or context...',
   screenshotAutoNote:
     'This site will attach a full-page screenshot when you submit without showing a preview. Review your page for sensitive information before sending.',
@@ -53,7 +48,6 @@ export const en: WidgetStrings = {
   uploadReadError: 'Could not read that file. Try another one.',
   removeAttachmentAriaLabel: (name: string) => `Remove ${name}`,
   // Common buttons
-  closeDialog: 'Close',
   cancel: 'Cancel',
   continueButton: 'Continue',
   submit: 'Submit',
@@ -83,7 +77,6 @@ export const en: WidgetStrings = {
     APP_NOT_INSTALLED: 'The GitHub App is not installed for this repository.',
     ISSUE_CREATION_FAILED: 'Could not create an issue. Please try again later.',
   },
-  tryAgain: 'Try Again',
   // Success modal
   successTitle: 'Feedback Submitted!',
   issueCreated: (issueNumberHtml: string) => `Issue ${issueNumberHtml} has been created.`,

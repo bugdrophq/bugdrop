@@ -1,3 +1,6 @@
+import type { ManagedStrings } from './strings';
+import { escapeHtml } from '../sanitize';
+
 const managedStyles = `
   :host { all: initial; color-scheme: light dark; font-family: system-ui, sans-serif; }
   *, *::before, *::after { box-sizing: border-box; }
@@ -48,38 +51,40 @@ const managedStyles = `
     color: var(--fg); margin-top: 4px; }
 `;
 
-/** Static markup only: feedback and provider data are assigned through DOM properties. */
-export const managedMarkup = `
+/** Only static catalog strings are interpolated. Feedback and provider data stay out of markup. */
+export function managedMarkup(strings: ManagedStrings): string {
+  return `
   <style>${managedStyles}</style>
   <div class="root" data-theme="auto" data-position="bottom-right">
-    <button class="launcher" type="button" data-action="open">Feedback</button>
+    <button class="launcher" type="button" data-action="open">${escapeHtml(strings.triggerLabel)}</button>
     <div class="backdrop" hidden>
       <section class="dialog" data-role="dialog" role="dialog" aria-modal="true" aria-labelledby="managed-title">
-        <div class="heading"><h2 id="managed-title">Send feedback</h2>
-          <button class="close" type="button" data-action="close" aria-label="Close feedback">×</button></div>
+        <div class="heading"><h2 id="managed-title">${escapeHtml(strings.feedbackFormTitle)}</h2>
+          <button class="close" type="button" data-action="close" aria-label="${escapeHtml(strings.closeDialog)}">×</button></div>
         <form data-role="feedback" novalidate>
-          <label for="managed-feedback-title">Title</label>
+          <label for="managed-feedback-title">${escapeHtml(strings.titleLabel)}</label>
           <input id="managed-feedback-title" name="title" type="text" required maxlength="256" />
-          <label for="managed-feedback-description">Description</label>
+          <label for="managed-feedback-description">${escapeHtml(strings.descriptionLabel)}</label>
           <textarea id="managed-feedback-description" name="description" required maxlength="16384"></textarea>
-          <p class="help">Plain text only. Screenshots and attachments are unavailable.</p>
-          <label for="managed-feedback-category">Category (optional)</label>
+          <p class="help">${escapeHtml(strings.plainTextOnly)}</p>
+          <label for="managed-feedback-category">${escapeHtml(strings.optionalCategory)}</label>
           <select id="managed-feedback-category" name="category">
-            <option value="">No category</option><option value="bug">Bug</option>
-            <option value="feature">Feature</option><option value="question">Question</option>
+            <option value="">${escapeHtml(strings.noCategory)}</option><option value="bug">${escapeHtml(strings.categoryBug)}</option>
+            <option value="feature">${escapeHtml(strings.categoryFeature)}</option><option value="question">${escapeHtml(strings.categoryQuestion)}</option>
           </select>
           <p class="error" data-role="error" role="alert" hidden></p>
-          <div class="actions"><button class="primary" type="submit" data-action="submit">Send feedback</button></div>
+          <div class="actions"><button class="primary" type="submit" data-action="submit">${escapeHtml(strings.feedbackFormTitle)}</button></div>
         </form>
         <div data-role="result" hidden>
           <p class="status" data-role="status" role="status" aria-live="polite" tabindex="-1"></p>
           <span class="receipt" data-role="receipt"></span>
           <div class="actions">
-            <button class="secondary" type="button" data-action="check-result" hidden>Check result</button>
-            <button class="secondary" type="button" data-action="new-report" hidden>Send another report</button>
+            <button class="secondary" type="button" data-action="check-result" hidden></button>
+            <button class="secondary" type="button" data-action="new-report" hidden></button>
           </div>
         </div>
       </section>
     </div>
   </div>
-`;
+  `;
+}

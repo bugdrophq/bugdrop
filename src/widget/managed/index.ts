@@ -3,6 +3,8 @@ import { createSubmission } from './transport';
 import { isSubmissionToken, type Binding, type TokenProvider } from './protocol';
 import { createManagedUI, type ManagedWidgetAPI } from './ui';
 import { parsePresentation } from './presentation';
+import { resolveWidgetLocale, widgetLocaleSetting } from '../locale';
+import { managedStrings } from './strings';
 
 const providerName = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const allowedAttributes = new Set([
@@ -14,6 +16,7 @@ const allowedAttributes = new Set([
   'position',
   'button',
   'presentation',
+  'locale',
 ]);
 
 function validApplicationId(value: string | undefined): boolean {
@@ -94,6 +97,7 @@ export function bootstrapManagedWidget(): ManagedWidgetAPI | null {
     const presentation = request === undefined ? {} : parsePresentation(request, parent);
     if (!presentation) return null;
     const api = createManagedUI(host, {
+      locale: resolveWidgetLocale(widgetLocaleSetting(script), managedStrings),
       theme,
       position,
       buttonVisible: button !== 'false',
