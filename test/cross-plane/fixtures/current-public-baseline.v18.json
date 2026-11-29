@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 18,
+  "description": "Shared widget locale resolution and feedback labels. Sorted path + NUL + bytes + NUL.",
+  "fileCount": 161,
+  "sha256": "1df288d7ac2694e579b2111cb23a097b6f548cec2c097ca1b5de925b1805c42a",
+  "approvedDelta": {
+    "previousBaseline": "current-public-baseline.v17.json",
+    "previousSha256": "6a1f257fd7c5115f01b162c64261ec63a28340bb5fe4f147a9ce92ebcd1903e6",
+    "baseCommit": "3283353dd59aa890703fd6adc2b79c435b3d2158",
+    "changedPublicSources": [
+      "src/widget/i18n.ts",
+      "src/widget/index.ts",
+      "src/widget/locale.ts",
+      "src/widget/locales/cs.ts",
+      "src/widget/locales/en.ts",
+      "src/widget/locales/shared-feedback.ts"
+    ],
+    "reason": "Reuses locale resolution and English and Czech labels across Classic and managed without changing Classic translations."
+  }
+}

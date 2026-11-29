@@ -3,6 +3,7 @@ import type { RecoveryGuard } from './recovery';
 import { managedMarkup } from './styles';
 import type { ManagedAccent } from './presentation';
 import type { Feedback, Outcome } from './protocol';
+import { managedStrings, type ManagedLocale, type ManagedStrings } from './strings';
 
 type ManagedFeedback = Feedback;
 type ManagedOutcome = Outcome;
@@ -25,6 +26,7 @@ export interface ManagedUIOptions {
   theme: 'light' | 'dark' | 'auto';
   position: 'bottom-right' | 'bottom-left';
   buttonVisible: boolean;
+  locale?: ManagedLocale;
   accent?: ManagedAccent;
   guard?: RecoveryGuard;
   createSubmission(feedback: ManagedFeedback): Promise<PreparedSubmission>;
@@ -57,24 +59,28 @@ function hasForbiddenControls(value: string, allowLines: boolean): boolean {
   return false;
 }
 
-function validateFields(title: string, description: string): string | null {
-  if (!title.trim()) return 'Enter a title.';
+function validateFields(
+  title: string,
+  description: string,
+  strings: ManagedStrings
+): string | null {
+  if (!title.trim()) return strings.titleRequired;
   if (hasForbiddenControls(title, false) || encoder.encode(title).byteLength > 256)
-    return 'Title must be at most 256 UTF-8 bytes without control characters.';
-  if (!description.trim()) return 'Enter a description.';
+    return strings.titleLimit;
+  if (!description.trim()) return strings.descriptionRequired;
   if (hasForbiddenControls(description, true) || encoder.encode(description).byteLength > 16_384)
-    return 'Description must be at most 16,384 UTF-8 bytes of text.';
+    return strings.descriptionLimit;
   return null;
 }
 
-function feedbackFrom(form: HTMLFormElement): ManagedFeedback | string {
+function feedbackFrom(form: HTMLFormElement, strings: ManagedStrings): ManagedFeedback | string {
   const title = required<HTMLInputElement>(form, 'input[name="title"]').value;
   const description = required<HTMLTextAreaElement>(form, 'textarea[name="description"]').value;
   const category = required<HTMLSelectElement>(form, 'select[name="category"]').value;
-  const error = validateFields(title, description);
+  const error = validateFields(title, description, strings);
   if (error) return error;
   if (category && category !== 'bug' && category !== 'feature' && category !== 'question')
-    return 'Select a valid category.';
+    return strings.invalidCategory;
   return Object.freeze({
     schemaVersion: 1,
     title,
@@ -84,28 +90,29 @@ function feedbackFrom(form: HTMLFormElement): ManagedFeedback | string {
 }
 
 function statusText(
+  strings: ManagedStrings,
   phase: ManagedOutcome['status'] | 'submitting',
   hasSubmission: boolean,
   code?: string
 ): string {
-  if (phase === 'submitting') return 'Sending feedback. You can return to this window later.';
-  if (phase === 'delivered') return 'Feedback delivered.';
+  if (phase === 'submitting') return strings.submitting;
+  if (phase === 'delivered') return strings.delivered;
   if (phase === 'indeterminate')
     return hasSubmission
-      ? 'Delivery could not be confirmed. Do not send a new report. Use Check result.'
-      : 'Delivery could not be confirmed. Contact the site owner before sending another report.';
-  if (phase === 'authorization_failed') return 'Unable to authorize. Try again.';
-  if (retryableCodes.has(code ?? ''))
-    return 'Delivery was not confirmed. Try again with this report.';
-  return code === 'forbidden'
-    ? 'Feedback was rejected. Ask the site owner to restore access. Your draft is available to edit.'
-    : 'Feedback was rejected. Edit your draft before trying again.';
+      ? strings.indeterminateWithSubmission
+      : strings.indeterminateWithoutSubmission;
+  if (phase === 'authorization_failed') return strings.authorizationFailed;
+  if (retryableCodes.has(code ?? '')) return strings.retryableDelivery;
+  return code === 'forbidden' ? strings.forbidden : strings.rejected;
 }
 
 /** Isolated managed UI; its prepared submission is reused after an uncertain result. */
 export function createManagedUI(host: HTMLElement, options: ManagedUIOptions): ManagedWidgetAPI {
+  const locale = options.locale ?? 'en';
+  const strings = managedStrings[locale];
+  host.lang = locale;
   const shadow = host.attachShadow({ mode: 'open' });
-  shadow.innerHTML = managedMarkup;
+  shadow.innerHTML = managedMarkup(strings);
   const root = required<HTMLElement>(shadow, '.root');
   const launcher = required<HTMLButtonElement>(shadow, '[data-action="open"]');
   const backdrop = required<HTMLElement>(shadow, '.backdrop');
@@ -131,16 +138,16 @@ export function createManagedUI(host: HTMLElement, options: ManagedUIOptions): M
     result.hidden = phase === 'draft';
     if (phase !== 'draft')
       status.textContent = recoveryBlocked
-        ? 'Feedback is locked because an earlier report may be unresolved or recovery storage is unavailable. Contact the site owner before sending another report.'
-        : statusText(phase, !!submission, lastCode);
+        ? strings.recoveryBlocked
+        : statusText(strings, phase, !!submission, lastCode);
     const retryable =
       phase === 'authorization_failed' ||
       (phase === 'rejected' && retryableCodes.has(lastCode ?? ''));
     checkButton.hidden = !submission || (phase !== 'indeterminate' && !retryable);
-    checkButton.textContent = phase === 'indeterminate' ? 'Check result' : 'Try again';
+    checkButton.textContent = phase === 'indeterminate' ? strings.checkResult : strings.tryAgain;
     const editable = phase === 'rejected' && editableCodes.has(lastCode ?? '');
     newReportButton.hidden = phase !== 'delivered' && !editable;
-    newReportButton.textContent = editable ? 'Edit feedback' : 'Send another report';
+    newReportButton.textContent = editable ? strings.editFeedback : strings.sendAnotherReport;
     if (!backdrop.hidden && phase !== 'draft') status.focus();
   }
 
@@ -168,7 +175,7 @@ export function createManagedUI(host: HTMLElement, options: ManagedUIOptions): M
       )
         await options.guard?.release();
       if ('receiptId' in outcome && outcome.receiptId)
-        receipt.textContent = `Receipt: ${outcome.receiptId}`;
+        receipt.textContent = `${strings.receipt} ${outcome.receiptId}`;
     } catch {
       authorizationOnly = false;
       hadUncertainResult = true;
@@ -187,7 +194,7 @@ export function createManagedUI(host: HTMLElement, options: ManagedUIOptions): M
       // Preparation has no network effect, so the draft can still be corrected.
       phase = 'draft';
       submission = undefined;
-      error.textContent = 'Unable to prepare feedback. Check the fields and try again.';
+      error.textContent = strings.preparationFailed;
       error.hidden = false;
       render();
     }
@@ -215,7 +222,7 @@ export function createManagedUI(host: HTMLElement, options: ManagedUIOptions): M
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (phase !== 'draft') return;
-    const feedback = feedbackFrom(form);
+    const feedback = feedbackFrom(form, strings);
     if (typeof feedback === 'string') {
       error.textContent = feedback;
       error.hidden = false;

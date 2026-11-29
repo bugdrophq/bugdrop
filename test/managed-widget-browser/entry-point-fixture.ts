@@ -3,7 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Page, type Route } from '@playwright/test';
 
 const appOrigin = 'https://fixture-app.localhost';
-const appHtml = '<!doctype html><button id="host">Host app</button>';
+function appHtml(pageLanguage = '', script = '') {
+  return `<!doctype html><html lang="${pageLanguage}"><body><button id="host">Host app</button>${script}</body></html>`;
+}
 const widgetOrigin = 'https://managed-widget.localhost';
 export const submissionUrl = `${widgetOrigin}/v1/submissions`;
 export const applicationId = 'app_managed_browser_fixture';
@@ -23,14 +25,19 @@ export type FixtureWindow = Window & {
   bindings: Binding[];
 };
 
-export async function setupClassicEntryPoint(page: Page) {
+type LocaleFixtureOptions = { pageLanguage?: string; scriptLocale?: string };
+
+export async function setupClassicEntryPoint(
+  page: Page,
+  { pageLanguage, scriptLocale }: LocaleFixtureOptions = {}
+) {
   const widget = await readFile('public/widget.js');
-  const script =
-    '<script src="/widget.js" data-repo="example/fixture" data-welcome="false" data-font="system-ui"></script>';
+  const locale = scriptLocale === undefined ? '' : ` data-locale="${scriptLocale}"`;
+  const script = `<script src="/widget.js" data-repo="example/fixture" data-welcome="false" data-font="system-ui"${locale}></script>`;
   await page.route('**/*', async route => {
     const request = route.request();
     if (request.isNavigationRequest() && request.url() === `${appOrigin}/`) {
-      return route.fulfill({ contentType: 'text/html', body: appHtml + script });
+      return route.fulfill({ contentType: 'text/html', body: appHtml(pageLanguage, script) });
     }
     if (request.resourceType() === 'script' && request.url() === `${appOrigin}/widget.js`) {
       return route.fulfill({ contentType: 'application/javascript', body: widget });
@@ -58,7 +65,9 @@ export async function setupEntryPoint(
     pendingAuthorization = false,
     theme = 'dark',
     accentColor,
-  }: {
+    pageLanguage,
+    scriptLocale,
+  }: LocaleFixtureOptions & {
     button?: boolean;
     providerDelayMs?: number;
     failAuthorizationCalls?: number[];
@@ -67,9 +76,17 @@ export async function setupEntryPoint(
     accentColor?: string;
   } = {}
 ) {
-  const widget = await readFile('dist/managed-widget/widget.managed.v1.js');
+  const directory = 'dist/managed-widget';
+  const manifest = JSON.parse(await readFile(`${directory}/manifest.json`, 'utf8'));
+  expect(manifest).toMatchObject({ schemaVersion: 1, filename: 'widget.managed.v1.js' });
+  const widget = await readFile(`${directory}/${manifest.filename}`);
   const digest = createHash('sha256').update(widget).digest('hex');
-  const widgetUrl = `${widgetOrigin}/widget.managed.${digest}.js`;
+  expect(manifest).toMatchObject({
+    sizeBytes: widget.byteLength,
+    sha256: digest,
+    hostedFilename: `widget.managed.${digest}.js`,
+  });
+  const widgetUrl = `${widgetOrigin}/${manifest.hostedFilename}`;
   let widgetRequests = 0;
   await page.route('**/*', async route => {
     const request = route.request();
@@ -77,7 +94,7 @@ export async function setupEntryPoint(
     if (url === `${appOrigin}/` && request.isNavigationRequest()) {
       return route.fulfill({
         contentType: 'text/html',
-        body: appHtml,
+        body: appHtml(pageLanguage),
       });
     }
     if (url === widgetUrl && request.resourceType() === 'script') {
@@ -118,6 +135,7 @@ export async function setupEntryPoint(
         pendingAuthorization,
         theme,
         accentColor,
+        scriptLocale,
       }) => {
         const fixture = window as unknown as FixtureWindow;
         fixture.bindings = [];
@@ -162,6 +180,7 @@ export async function setupEntryPoint(
           authTokenProvider: 'managedFixtureToken',
           contractVersion: '1',
         });
+        if (scriptLocale !== undefined) script.dataset.locale = scriptLocale;
         if (presentation) {
           const request = JSON.stringify({ version: 1, options: presentation });
           script.dataset.presentation = request;
@@ -187,6 +206,7 @@ export async function setupEntryPoint(
         pendingAuthorization,
         theme,
         accentColor,
+        scriptLocale,
       }
     );
 

@@ -48,6 +48,15 @@ widget build and run the same presentation, accessibility, and delivery scenario
 Delivery requests are intercepted in the browser. The classic self-hosted script
 continues to use its existing compatibility suites.
 
+The direct managed tag accepts `data-locale`. Without it, the managed tag and
+packed SDK use the host page's `<html lang>`. Managed supports Czech and falls
+back to English. The pinned SDKs do not require a locale option.
+
+`npm run build:widget:managed` writes `dist/managed-widget/manifest.json` beside
+the bundle. It records the local `filename`, `sizeBytes`, full `sha256`, and
+checksum-addressed `hostedFilename`. Verify the local file against the manifest
+before uploading those bytes to `https://widget.bugdrop.dev/<hostedFilename>`.
+
 Widget CI tests changes against a pinned SDK revision. SDK CI tests changes
 against a pinned Widget revision. Update those pins through reviewed PRs when
 qualifying a new counterpart. Widget CI also exercises the previous supported

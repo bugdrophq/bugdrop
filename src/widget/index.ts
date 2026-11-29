@@ -39,6 +39,7 @@ import {
   t,
   type SupportedLocale,
 } from './i18n';
+import { widgetLocaleSetting } from './locale';
 import { installRadixDialogCompatibility } from './radix-compat';
 import { finishLegacyModalClose } from './legacy-modal-accessibility';
 import { closeActiveVariantModal } from './variants/modal-coordinator';
@@ -397,7 +398,7 @@ const rawTheme = script?.dataset.theme;
 if (rawTheme && !isValidTheme(rawTheme)) {
   console.warn(`[BugDrop] Invalid data-theme "${rawTheme}". Expected "light", "dark", or "auto".`);
 }
-const locale = resolveLocale(script?.dataset.locale || document.documentElement.lang);
+const locale = resolveLocale(widgetLocaleSetting(script));
 const requireName = script?.dataset.requireName === 'true';
 const requireEmail = script?.dataset.requireEmail === 'true';
 const rawPosition = script?.dataset.position;

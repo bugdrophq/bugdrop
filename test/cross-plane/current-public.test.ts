@@ -18,6 +18,7 @@ import additions from './fixtures/current-public-baseline.v14.json';
 import feedbackTab from './fixtures/current-public-baseline.v15.json';
 import areaScroll from './fixtures/current-public-baseline.v16.json';
 import czechLocale from './fixtures/current-public-baseline.v17.json';
+import sharedLocale from './fixtures/current-public-baseline.v18.json';
 
 function isPublicPath(path: string): boolean {
   return (
@@ -40,6 +41,15 @@ function publicFiles(): string[] {
 
 function publicFilesAt(commit: string): string[] {
   return execFileSync('git', ['ls-tree', '-r', '-z', '--name-only', commit], { encoding: 'utf8' })
+    .split('\0')
+    .filter(isPublicPath)
+    .sort();
+}
+
+function publicChangesAt(base: string, commit: string): string[] {
+  return execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', base, commit], {
+    encoding: 'utf8',
+  })
     .split('\0')
     .filter(isPublicPath)
     .sort();
@@ -248,34 +258,42 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
     expect(czechLocale.approvedDelta.previousBaseline).toBe('current-public-baseline.v16.json');
     expect(czechLocale.approvedDelta.previousSha256).toBe(areaScroll.sha256);
     const paths = publicFilesAt(commit);
-    const changed = execFileSync(
-      'git',
-      ['diff', '--name-only', '--no-renames', '-z', areaScroll.approvedDelta.baseCommit, commit],
-      { encoding: 'utf8' }
-    )
-      .split('\0')
-      .filter(isPublicPath)
-      .sort();
-    expect(changed).toEqual(areaScroll.approvedDelta.changedPublicSources);
+    expect(publicChangesAt(areaScroll.approvedDelta.baseCommit, commit)).toEqual(
+      areaScroll.approvedDelta.changedPublicSources
+    );
     expect(paths.length).toBe(areaScroll.fileCount);
     expect(fingerprint(paths, path => execFileSync('git', ['show', `${commit}:${path}`]))).toBe(
       areaScroll.sha256
     );
   }, 30_000);
 
-  it('limits Czech localization to its declared public source delta', () => {
+  it('pins the v17 Classic Czech tree before sharing locale resolution and labels', () => {
+    const commit = sharedLocale.approvedDelta.baseCommit;
+    expect(sharedLocale.approvedDelta.previousBaseline).toBe('current-public-baseline.v17.json');
+    expect(sharedLocale.approvedDelta.previousSha256).toBe(czechLocale.sha256);
+    const paths = publicFilesAt(commit);
+    expect(publicChangesAt(czechLocale.approvedDelta.baseCommit, commit)).toEqual(
+      czechLocale.approvedDelta.changedPublicSources
+    );
+    expect(paths.length).toBe(czechLocale.fileCount);
+    expect(fingerprint(paths, path => execFileSync('git', ['show', `${commit}:${path}`]))).toBe(
+      czechLocale.sha256
+    );
+  }, 30_000);
+
+  it('limits shared localization to its declared public source delta', () => {
     const paths = publicFiles();
-    const base = czechLocale.approvedDelta.baseCommit;
+    const base = sharedLocale.approvedDelta.baseCommit;
     const prior = publicFilesAt(base);
     const changed = paths.filter(
       path =>
         !prior.includes(path) ||
         !readFileSync(path).equals(execFileSync('git', ['show', `${base}:${path}`]))
     );
-    expect(changed).toEqual(czechLocale.approvedDelta.changedPublicSources);
+    expect(changed).toEqual(sharedLocale.approvedDelta.changedPublicSources);
     expect(prior.filter(path => !paths.includes(path))).toEqual([]);
-    expect(paths.length).toBe(czechLocale.fileCount);
-    expect(fingerprint(paths, readFileSync)).toBe(czechLocale.sha256);
+    expect(paths.length).toBe(sharedLocale.fileCount);
+    expect(fingerprint(paths, readFileSync)).toBe(sharedLocale.sha256);
   }, 30_000);
 
   it.each([
@@ -288,12 +306,15 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
     'src/widget/capture-flow.ts',
     'src/widget/area-capture-scroll.ts',
     'src/widget/i18n.ts',
+    'src/widget/locale.ts',
     'src/widget/locales/cs.ts',
+    'src/widget/locales/en.ts',
+    'src/widget/locales/shared-feedback.ts',
   ])('detects a public boundary mutation in %s', target => {
     const hash = fingerprint(publicFiles(), path => {
       const bytes = readFileSync(path);
       return path === target ? Buffer.concat([bytes, Buffer.from('\nMANAGED_MUTATION')]) : bytes;
     });
-    expect(hash).not.toBe(czechLocale.sha256);
+    expect(hash).not.toBe(sharedLocale.sha256);
   });
 });
