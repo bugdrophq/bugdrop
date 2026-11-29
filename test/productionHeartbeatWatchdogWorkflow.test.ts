@@ -12,6 +12,51 @@ type Step = {
 };
 const steps: Step[] = workflow.jobs.heartbeat.steps;
 const step = (id: string): Step => steps.find(s => s.id === id)!;
+
+describe('watchdog recovery branch', () => {
+  const condition = workflow.jobs.heartbeat.if.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
+  const permitsHeartbeat = new Function('github', 'inputs', 'vars', `return Boolean(${condition})`);
+  const dispatch = {
+    repository: 'bugdrophq/bugdrop',
+    event_name: 'workflow_dispatch',
+    ref: 'refs/heads/watchdog-canary',
+  };
+
+  it.each([{}, { recovery_id: '' }])('skips a recovery-branch dispatch without an ID', inputs => {
+    expect(permitsHeartbeat(dispatch, inputs, {})).toBe(false);
+    for (const job of ['incident', 'conclusion']) {
+      expect(workflow.jobs[job].if).toContain("needs.heartbeat.result != 'skipped'");
+    }
+  });
+
+  it('allows a recovery-branch dispatch to reach the existing admission step', () => {
+    expect(permitsHeartbeat(dispatch, { recovery_id: `wd-${'a'.repeat(32)}` }, {})).toBe(true);
+  });
+
+  it.each([
+    { ...dispatch, ref: 'refs/heads/main' },
+    { ...dispatch, repository: 'example/self-hosted' },
+  ])('keeps ordinary dispatch available on $repository $ref', github => {
+    expect(permitsHeartbeat(github, {}, {})).toBe(true);
+  });
+
+  it.each([
+    ['refs/heads/main', '17 2 * * *', 'daily', true],
+    ['refs/heads/main', '47 1/4 * * *', 'four-hour', true],
+    ['refs/heads/main', '17 2 * * *', 'four-hour', false],
+    ['refs/heads/main', '47 1/4 * * *', 'daily', false],
+    ['refs/heads/watchdog-canary', '47 1/4 * * *', 'four-hour', false],
+  ])('evaluates %s schedule %s in mode %s', (ref, schedule, mode, expected) => {
+    expect(
+      permitsHeartbeat(
+        { ...dispatch, event_name: 'schedule', ref, event: { schedule } },
+        {},
+        { BUGDROP_PRODUCTION_HEARTBEAT_MODE: mode }
+      )
+    ).toBe(expected);
+  });
+});
+
 describe('watchdog workflow safety contract', () => {
   it('cannot enter setup or submission when admission is denied or cancellation happened', () => {
     for (const id of [
