@@ -29,12 +29,15 @@ jobs:
   heartbeat:
     name: Production synthetic transaction
     if: >-
-      ${{ github.event_name == 'workflow_dispatch' ||
+      ${{ (github.repository != 'bugdrophq/bugdrop' ||
+           github.ref != 'refs/heads/watchdog-canary' ||
+           (github.event_name == 'workflow_dispatch' && inputs.recovery_id)) &&
+          (github.event_name == 'workflow_dispatch' ||
           (github.event_name == 'schedule' &&
            ((github.event.schedule == '17 2 * * *' &&
              vars.BUGDROP_PRODUCTION_HEARTBEAT_MODE == 'daily') ||
             (github.event.schedule == '47 1/4 * * *' &&
-             vars.BUGDROP_PRODUCTION_HEARTBEAT_MODE == 'four-hour'))) }}
+             vars.BUGDROP_PRODUCTION_HEARTBEAT_MODE == 'four-hour')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
