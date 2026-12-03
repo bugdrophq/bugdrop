@@ -10,7 +10,11 @@ import './build.mjs';
 const sdkRoot = process.env.BUGDROP_MANAGED_SDK_ROOT;
 if (!sdkRoot) throw new Error('Set BUGDROP_MANAGED_SDK_ROOT to a built SDK checkout.');
 const manifest = JSON.parse(await readFile(resolve(sdkRoot, 'packages/browser/package.json')));
-assert.equal(manifest.name, '@bugdrop/browser');
+const packageName = manifest.name;
+assert.ok(
+  ['@bugdrop/browser', '@bugdrophq/bugdrop'].includes(packageName),
+  'Expected a supported BugDrop browser SDK package'
+);
 const presentationMode = process.env.BUGDROP_MANAGED_PRESENTATION !== '0';
 if (presentationMode) {
   const declaration = 'packages/browser/src/widget-presentation.generated.ts';
@@ -26,7 +30,7 @@ try {
     'npm',
     [
       'pack',
-      '--workspace=@bugdrop/browser',
+      `--workspace=${packageName}`,
       '--json',
       '--ignore-scripts',
       '--pack-destination',
@@ -53,12 +57,10 @@ try {
     { cwd: directory, stdio: 'pipe' }
   );
   const require = createRequire(join(directory, 'package.json'));
-  const entry = await realpath(require.resolve('@bugdrop/browser'));
-  assert.ok(entry.startsWith(join(directory, 'node_modules') + '/'));
-  assert.ok(entry.includes('/dist/'));
-  const classic = "import { BugDrop } from '@bugdrop/browser'; window.PackedBugDrop = BugDrop;";
-  const optIn =
-    "import { BugDropOptIn } from '@bugdrop/browser/opt-in'; window.PackedBugDropOptIn = BugDropOptIn;";
+  const entry = await realpath(require.resolve(packageName));
+  assert.ok(entry.startsWith(join(directory, 'node_modules', packageName, 'dist') + '/'));
+  const classic = `import { BugDrop } from '${packageName}'; window.PackedBugDrop = BugDrop;`;
+  const optIn = `import { BugDropOptIn } from '${packageName}/opt-in'; window.PackedBugDropOptIn = BugDropOptIn;`;
   await build({
     stdin: {
       contents: presentationMode ? `${classic}\n${optIn}` : classic,
@@ -70,7 +72,7 @@ try {
     format: 'iife',
     target: 'es2022',
   });
-  console.log(`Prepared isolated packed @bugdrop/browser ${manifest.version} consumer.`);
+  console.log(`Prepared isolated packed ${packageName} ${manifest.version} consumer.`);
 } finally {
   await rm(directory, { recursive: true, force: true });
 }
