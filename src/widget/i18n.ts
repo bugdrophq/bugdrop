@@ -1,6 +1,7 @@
 import { resolveWidgetLocale } from './locale';
 import { cs } from './locales/cs';
 import { de } from './locales/de';
+import { deInformal } from './locales/de-informal';
 import { en } from './locales/en';
 import { nl } from './locales/nl';
 import { pl } from './locales/pl';
@@ -158,6 +159,11 @@ const DICTIONARIES = { en, cs, de, nl, pl, 'zh-CN': zhCN } satisfies Record<stri
 
 export type SupportedLocale = keyof typeof DICTIONARIES;
 
+export type Formality = 'formal' | 'informal';
+
+// Locales without an entry here use their formal dictionary for both settings.
+const INFORMAL_DICTIONARIES: Partial<Record<SupportedLocale, WidgetStrings>> = { de: deInformal };
+
 // Use this for dictionary strings inserted into raw HTML templates.
 export function escapeWidgetText(value: string): string {
   return escapeHtml(value);
@@ -167,11 +173,19 @@ export function resolveLocale(raw: string | undefined | null): SupportedLocale {
   return resolveWidgetLocale(raw, DICTIONARIES);
 }
 
+export function resolveFormality(raw: string | undefined | null): Formality {
+  if (!raw || raw === 'formal') return 'formal';
+  if (raw === 'informal') return 'informal';
+  console.warn(`[BugDrop] Invalid data-formality "${raw}". Expected "formal" or "informal".`);
+  return 'formal';
+}
+
 // The widget is a per-page singleton, so module-level locale state is acceptable.
 let currentStrings: WidgetStrings = en;
 
-export function setLocale(locale: SupportedLocale): void {
-  currentStrings = DICTIONARIES[locale];
+export function setLocale(locale: SupportedLocale, formality: Formality = 'formal'): void {
+  currentStrings =
+    (formality === 'informal' ? INFORMAL_DICTIONARIES[locale] : undefined) ?? DICTIONARIES[locale];
 }
 
 export function t(): WidgetStrings {
