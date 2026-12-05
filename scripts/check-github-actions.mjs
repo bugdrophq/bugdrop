@@ -61,6 +61,7 @@ const approvedReleases = new Map([
   ['github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370', 'v4.39.1'],
   ['github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066', 'v4.39.3'],
   ['github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea', 'v4.39.4'],
+  ['github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934', 'v4.39.5'],
   ['github/codeql-action/init@5595ccaf912efad79be6eef63a5619ff05969be3', 'v4.37.6'],
   ['github/codeql-action/init@db488ddef3bf6cb639b32c2e9a7c0a7ea8271d28', 'v4.37.8'],
   ['github/codeql-action/init@cdf488f595d80d6e07e03d4674febd5ab45fa938', 'v4.37.9'],
@@ -71,6 +72,7 @@ const approvedReleases = new Map([
   ['github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370', 'v4.39.1'],
   ['github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066', 'v4.39.3'],
   ['github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea', 'v4.39.4'],
+  ['github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934', 'v4.39.5'],
 ]);
 
 const failures = [];

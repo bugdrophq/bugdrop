@@ -67,7 +67,7 @@ checkEqual('codeql.yml: checkout configuration', codeqlCheckout?.with, {
 checkEqual(
   'codeql.yml: init action',
   codeqlInit?.uses,
-  'github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea'
+  'github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934'
 );
 checkEqual('codeql.yml: init configuration', codeqlInit?.with, {
   languages: 'javascript-typescript',
@@ -77,7 +77,7 @@ checkEqual('codeql.yml: init configuration', codeqlInit?.with, {
 checkEqual(
   'codeql.yml: analyze action',
   codeqlAnalyze?.uses,
-  'github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea'
+  'github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934'
 );
 checkEqual('codeql.yml: analyze configuration', codeqlAnalyze?.with, {
   category: '/language:javascript-typescript',
