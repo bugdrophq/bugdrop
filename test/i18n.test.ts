@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   escapeWidgetText,
+  resolveFormality,
   resolveLocale,
   setLocale,
   submissionErrorMessage,
@@ -8,6 +9,7 @@ import {
 } from '../src/widget/i18n';
 import { cs } from '../src/widget/locales/cs';
 import { de } from '../src/widget/locales/de';
+import { deInformal } from '../src/widget/locales/de-informal';
 import { en } from '../src/widget/locales/en';
 import { nl } from '../src/widget/locales/nl';
 import { pl } from '../src/widget/locales/pl';
@@ -90,6 +92,33 @@ describe('resolveLocale', () => {
   });
 });
 
+describe('resolveFormality', () => {
+  it('selects informal address only for "informal"', () => {
+    expect(resolveFormality('informal')).toBe('informal');
+    expect(resolveFormality('formal')).toBe('formal');
+  });
+
+  it('defaults to formal address without warning when no formality is provided', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    expect(resolveFormality(undefined)).toBe('formal');
+    expect(resolveFormality(null)).toBe('formal');
+    expect(resolveFormality('')).toBe('formal');
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('falls back to formal address and warns for unknown values', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    expect(resolveFormality('casual')).toBe('formal');
+
+    expect(warn).toHaveBeenCalledWith(
+      '[BugDrop] Invalid data-formality "casual". Expected "formal" or "informal".'
+    );
+  });
+});
+
 describe('setLocale and t', () => {
   it('defaults to the English dictionary', () => {
     expect(t()).toBe(en);
@@ -111,6 +140,22 @@ describe('setLocale and t', () => {
     setLocale('zh-CN');
     expect(t()).toBe(zhCN);
   });
+
+  it('uses the informal German dictionary when informal address is requested', () => {
+    setLocale('de', 'informal');
+    expect(t()).toBe(deInformal);
+
+    setLocale('de', 'formal');
+    expect(t()).toBe(de);
+  });
+
+  it('ignores informal address for languages without an informal dictionary', () => {
+    setLocale('en', 'informal');
+    expect(t()).toBe(en);
+
+    setLocale('nl', 'informal');
+    expect(t()).toBe(nl);
+  });
 });
 
 describe('escapeWidgetText', () => {
@@ -127,6 +172,7 @@ describe('locale dictionaries', () => {
   it.each([
     ['cs', cs],
     ['de', de],
+    ['de informal', deInformal],
     ['nl', nl],
     ['pl', pl],
     ['zh-CN', zhCN],
@@ -137,6 +183,7 @@ describe('locale dictionaries', () => {
   it.each([
     ['cs', cs],
     ['de', de],
+    ['de informal', deInformal],
     ['nl', nl],
     ['pl', pl],
     ['zh-CN', zhCN],
@@ -153,6 +200,7 @@ describe('locale dictionaries', () => {
     expect(en.issueCreated(issueLink)).toBe(`Issue ${issueLink} has been created.`);
     expect(cs.issueCreated(issueLink).match(/<strong>#1<\/strong>/g)).toHaveLength(1);
     expect(de.issueCreated(issueLink).match(/<strong>#1<\/strong>/g)).toHaveLength(1);
+    expect(deInformal.issueCreated(issueLink).match(/<strong>#1<\/strong>/g)).toHaveLength(1);
     expect(nl.issueCreated(issueLink).match(/<strong>#1<\/strong>/g)).toHaveLength(1);
     expect(pl.issueCreated(issueLink).match(/<strong>#1<\/strong>/g)).toHaveLength(1);
     expect(zhCN.issueCreated(issueLink).match(/<strong>#1<\/strong>/g)).toHaveLength(1);
@@ -160,6 +208,7 @@ describe('locale dictionaries', () => {
     expect(en.selectedElementNote(configLink).match(/<a href="#docs">/g)).toHaveLength(1);
     expect(cs.selectedElementNote(configLink).match(/<a href="#docs">/g)).toHaveLength(1);
     expect(de.selectedElementNote(configLink).match(/<a href="#docs">/g)).toHaveLength(1);
+    expect(deInformal.selectedElementNote(configLink).match(/<a href="#docs">/g)).toHaveLength(1);
     expect(nl.selectedElementNote(configLink).match(/<a href="#docs">/g)).toHaveLength(1);
     expect(pl.selectedElementNote(configLink).match(/<a href="#docs">/g)).toHaveLength(1);
     expect(zhCN.selectedElementNote(configLink).match(/<a href="#docs">/g)).toHaveLength(1);
@@ -190,6 +239,11 @@ describe('locale dictionaries', () => {
     expect(de.redactionCountNote(1)).toContain('1 privates Element');
     expect(de.redactionCountNote(2)).toContain('2 private Elemente');
 
+    expect(deInformal.rateLimited(1)).toContain('1 Minute ');
+    expect(deInformal.rateLimited(2)).toContain('2 Minuten ');
+    expect(deInformal.redactionCountNote(1)).toContain('1 privates Element');
+    expect(deInformal.redactionCountNote(2)).toContain('2 private Elemente');
+
     expect(nl.redactionCountNote(1)).toContain('1 privé-item');
     expect(nl.redactionCountNote(2)).toContain('2 privé-items');
 
@@ -213,6 +267,30 @@ describe('locale dictionaries', () => {
     expect(zhCN.annotationInstruction).not.toContain('遮盖内容会永久写入');
   });
 
+  it('addresses the reader informally throughout informal German', () => {
+    const formalAddress = /\b(Sie|Ihr|Ihre|Ihren|Ihrem|Ihrer|Ihres|Ihnen)\b/;
+    const texts = Object.values(deInformal).flatMap(value => {
+      if (typeof value === 'string') return [value];
+      if (typeof value === 'function') return [(value as (arg: never) => string)(2 as never)];
+      return Object.values(value);
+    });
+
+    for (const text of texts) {
+      expect(text).not.toMatch(formalAddress);
+    }
+    expect(deInformal.welcomeTitle).toBe('Teile dein Feedback');
+  });
+
+  it('keeps privacy caveats explicit in informal German', () => {
+    expect(deInformal.screenshotAutoNote).toContain('ohne eine Vorschau anzuzeigen');
+    expect(deInformal.screenshotAutoRedactionNote).toContain(
+      'nicht markierte sensible Informationen'
+    );
+    expect(deInformal.viewportRedactionWarning).toContain('nicht automatisch maskiert');
+    expect(deInformal.maskFailureMessage).toContain('verworfen');
+    expect(deInformal.annotationInstruction).toContain('dauerhaft');
+  });
+
   it('keeps privacy caveats explicit in Czech', () => {
     expect(cs.screenshotAutoNote).toContain('bez zobrazení náhledu');
     expect(cs.screenshotAutoRedactionNote).toContain('neoznačené citlivé údaje');
@@ -234,7 +312,7 @@ describe('locale dictionaries', () => {
 
   it('has a localized message for every stable failure code', () => {
     const codes = Object.keys(en.submissionErrors).sort();
-    for (const dictionary of [cs, de, nl, pl, zhCN]) {
+    for (const dictionary of [cs, de, deInformal, nl, pl, zhCN]) {
       expect(Object.keys(dictionary.submissionErrors).sort()).toEqual(codes);
       for (const code of codes) {
         expect(dictionary.submissionErrors[code as keyof typeof en.submissionErrors]).toBeTruthy();

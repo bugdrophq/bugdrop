@@ -33,10 +33,12 @@ import {
 } from './console-logs';
 import {
   escapeWidgetText,
+  resolveFormality,
   resolveLocale,
   setLocale,
   submissionErrorMessage,
   t,
+  type Formality,
   type SupportedLocale,
 } from './i18n';
 import { widgetLocaleSetting } from './locale';
@@ -117,6 +119,8 @@ interface WidgetConfig {
   sendConsoleLogs: boolean;
   // UI language for widget texts
   locale: SupportedLocale;
+  // Form of address for locales that have an informal variant (currently German)
+  formality: Formality;
 }
 
 // Declare global BugDrop API
@@ -399,6 +403,7 @@ if (rawTheme && !isValidTheme(rawTheme)) {
   console.warn(`[BugDrop] Invalid data-theme "${rawTheme}". Expected "light", "dark", or "auto".`);
 }
 const locale = resolveLocale(widgetLocaleSetting(script));
+const formality = resolveFormality(script?.dataset.formality);
 const requireName = script?.dataset.requireName === 'true';
 const requireEmail = script?.dataset.requireEmail === 'true';
 const rawPosition = script?.dataset.position;
@@ -508,9 +513,10 @@ const config: WidgetConfig = {
   issueLinkVisibility,
   sendConsoleLogs: script?.dataset.sendConsoleLogs === 'true',
   locale,
+  formality,
 };
 
-setLocale(config.locale);
+setLocale(config.locale, config.formality);
 
 startConsoleLogCapture();
 

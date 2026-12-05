@@ -19,6 +19,7 @@ import feedbackTab from './fixtures/current-public-baseline.v15.json';
 import areaScroll from './fixtures/current-public-baseline.v16.json';
 import czechLocale from './fixtures/current-public-baseline.v17.json';
 import sharedLocale from './fixtures/current-public-baseline.v18.json';
+import informalGerman from './fixtures/current-public-baseline.v19.json';
 
 function isPublicPath(path: string): boolean {
   return (
@@ -281,19 +282,33 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
     );
   }, 30_000);
 
-  it('limits shared localization to its declared public source delta', () => {
+  it('pins the v18 shared localization tree before adding informal German', () => {
+    const commit = informalGerman.approvedDelta.baseCommit;
+    expect(informalGerman.approvedDelta.previousBaseline).toBe('current-public-baseline.v18.json');
+    expect(informalGerman.approvedDelta.previousSha256).toBe(sharedLocale.sha256);
+    const paths = publicFilesAt(commit);
+    expect(publicChangesAt(sharedLocale.approvedDelta.baseCommit, commit)).toEqual(
+      sharedLocale.approvedDelta.changedPublicSources
+    );
+    expect(paths.length).toBe(sharedLocale.fileCount);
+    expect(fingerprint(paths, path => execFileSync('git', ['show', `${commit}:${path}`]))).toBe(
+      sharedLocale.sha256
+    );
+  }, 30_000);
+
+  it('limits informal German to its declared public source delta', () => {
     const paths = publicFiles();
-    const base = sharedLocale.approvedDelta.baseCommit;
+    const base = informalGerman.approvedDelta.baseCommit;
     const prior = publicFilesAt(base);
     const changed = paths.filter(
       path =>
         !prior.includes(path) ||
         !readFileSync(path).equals(execFileSync('git', ['show', `${base}:${path}`]))
     );
-    expect(changed).toEqual(sharedLocale.approvedDelta.changedPublicSources);
+    expect(changed).toEqual(informalGerman.approvedDelta.changedPublicSources);
     expect(prior.filter(path => !paths.includes(path))).toEqual([]);
-    expect(paths.length).toBe(sharedLocale.fileCount);
-    expect(fingerprint(paths, readFileSync)).toBe(sharedLocale.sha256);
+    expect(paths.length).toBe(informalGerman.fileCount);
+    expect(fingerprint(paths, readFileSync)).toBe(informalGerman.sha256);
   }, 30_000);
 
   it.each([
@@ -308,6 +323,7 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
     'src/widget/i18n.ts',
     'src/widget/locale.ts',
     'src/widget/locales/cs.ts',
+    'src/widget/locales/de-informal.ts',
     'src/widget/locales/en.ts',
     'src/widget/locales/shared-feedback.ts',
   ])('detects a public boundary mutation in %s', target => {
@@ -315,6 +331,6 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
       const bytes = readFileSync(path);
       return path === target ? Buffer.concat([bytes, Buffer.from('\nMANAGED_MUTATION')]) : bytes;
     });
-    expect(hash).not.toBe(sharedLocale.sha256);
+    expect(hash).not.toBe(informalGerman.sha256);
   });
 });

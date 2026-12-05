@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 19,
+  "description": "Informal German locale selected with data-formality. Sorted path + NUL + bytes + NUL.",
+  "fileCount": 162,
+  "sha256": "8adc60a24c32a37ee7dc21ff5d2c85993e259ce6d5537e58fd61f54ddb691a5e",
+  "approvedDelta": {
+    "previousBaseline": "current-public-baseline.v18.json",
+    "previousSha256": "1df288d7ac2694e579b2111cb23a097b6f548cec2c097ca1b5de925b1805c42a",
+    "baseCommit": "f5bbee100c8ff547b45703cd1c6e774d4086ae31",
+    "changedPublicSources": [
+      "public/test/index.html",
+      "src/widget/i18n.ts",
+      "src/widget/index.ts",
+      "src/widget/locales/de-informal.ts"
+    ],
+    "reason": "Adds an opt-in informal German dictionary and the data-formality attribute without changing existing translations or the default formal German text."
+  }
+}
