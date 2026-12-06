@@ -168,7 +168,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bugdrophq/bugdrop-sdk-typescript
-          ref: 4490a7ad8d7f7ed60a4a95f0c7212d25ceb603d0
+          ref: af8b047a2c8d5ded55a46dad597d0b21e4b633b4
           path: .managed-widget-sdk
           persist-credentials: false
 
