@@ -89,6 +89,18 @@ test.describe('Widget localization', () => {
     await expect(modalTitle(page)).toHaveText(WELCOME_TITLES.de);
   });
 
+  test('data-formality="informal" renders informal German', async ({ page }) => {
+    await openWidget(page, { locale: 'de', formality: 'informal' });
+    await expect(modalTitle(page)).toHaveText('Teile dein Feedback');
+  });
+
+  test('data-formality="informal" keeps languages without an informal variant', async ({
+    page,
+  }) => {
+    await openWidget(page, { locale: 'nl', formality: 'informal' });
+    await expect(modalTitle(page)).toHaveText(WELCOME_TITLES.nl);
+  });
+
   test('data-locale="nl" renders the Dutch UI', async ({ page }) => {
     await openWidget(page, { locale: 'nl' });
     await expect(modalTitle(page)).toHaveText(WELCOME_TITLES.nl);
