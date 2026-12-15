@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { build } from 'esbuild';
-import { Miniflare, Log, LogLevel } from 'miniflare';
+import { type Miniflare, Log, LogLevel } from 'miniflare';
+import { createLocalMiniflare } from '../scripts/local-miniflare.mjs';
 
 let runtime: Miniflare;
 beforeAll(async () => {
@@ -30,7 +31,7 @@ beforeAll(async () => {
     platform: 'browser',
     write: false,
   });
-  runtime = new Miniflare({
+  runtime = createLocalMiniflare({
     host: 'acquisition.bugdrop.localhost',
     modules: true,
     script: result.outputFiles[0].text,

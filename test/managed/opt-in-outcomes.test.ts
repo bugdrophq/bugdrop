@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { build } from 'esbuild';
-import { Miniflare, Log, LogLevel } from 'miniflare';
+import { type Miniflare, Log, LogLevel } from 'miniflare';
+import { createLocalMiniflare } from '../../scripts/local-miniflare.mjs';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -353,7 +354,7 @@ let directory: string, runtime: Miniflare, script: string;
 let reached: () => void, release: () => void, gate: Promise<void>;
 let outbound = 0;
 async function boot() {
-  runtime = new Miniflare({
+  runtime = createLocalMiniflare({
     host: 'outcomes.bugdrop.localhost',
     modules: true,
     script,
@@ -362,7 +363,7 @@ async function boot() {
       SOURCE: { className: 'Source', useSQLite: true },
       DEST: { className: 'Destination', useSQLite: true },
     },
-    durableObjectsPersist: join(directory, 'state'),
+    resourcePersistencePath: join(directory, 'state'),
     log: new Log(LogLevel.NONE),
     outboundService: () => {
       outbound++;

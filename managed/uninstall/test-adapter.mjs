@@ -1,7 +1,8 @@
 // Local-only SQLite DO fixture. The default SQL adapter below is synthetic;
 // cross-plane tests inject the data owner's actual Postgres adapter explicitly.
 import { build } from 'esbuild';
-import { Miniflare, Log, LogLevel } from 'miniflare';
+import { Log, LogLevel } from 'miniflare';
+import { createLocalMiniflare } from '../../scripts/local-miniflare.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -194,9 +195,9 @@ export async function start({
         throw new Error('unexpected_local_outbound');
       },
     };
-    runtime = new Miniflare({
+    runtime = createLocalMiniflare({
       host: 'uninstall.bugdrop.localhost',
-      durableObjectsPersist: join(directory, 'state'),
+      resourcePersistencePath: join(directory, 'state'),
       log: new CaptureLog(LogLevel.INFO),
       workers: [
         {

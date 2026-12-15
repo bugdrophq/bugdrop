@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
-import { Miniflare, Log, LogLevel } from 'miniflare';
+import { Log, LogLevel } from 'miniflare';
+import { createLocalMiniflare } from '../../scripts/local-miniflare.mjs';
 import { createHmac } from 'node:crypto';
 
 export const webhookSecret = 'synthetic-local-webhook-secret-32-bytes';
@@ -135,7 +136,7 @@ export async function retryFixture() {
     format: 'esm',
     write: false,
   });
-  const runtime = new Miniflare({
+  const runtime = createLocalMiniflare({
     host: 'webhook-retry.bugdrop.localhost',
     modules: true,
     script: built.outputFiles[0].text,
