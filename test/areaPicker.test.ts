@@ -26,6 +26,11 @@ async function startPicker(options?: { coarse?: boolean; redactionsAvailable?: b
     redactionsAvailable: options?.redactionsAvailable,
   });
   await vi.advanceTimersByTimeAsync(50);
+  // Synthetic events do not register an active pointer with jsdom.
+  Object.assign(document.querySelector('#bugdrop-area-picker-overlay')!, {
+    setPointerCapture: vi.fn(),
+    releasePointerCapture: vi.fn(),
+  });
   return { result };
 }
 
