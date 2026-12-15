@@ -110,16 +110,16 @@
     "jsdom": "^31.2.0",
     "knip": "^6.55.0",
     "lint-staged": "^17.7.0",
-    "miniflare": "4.20260730.0",
+    "miniflare": "5.20261208.1",
     "prettier": "^3.10.2",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.75.0",
     "vitest": "^5.0.2",
-    "wrangler": "4.171.0",
+    "wrangler": "4.173.1",
     "yaml": "^2.9.0"
   },
   "dependencies": {
-    "hono": "^4.13.23",
+    "hono": "^5.0.1",
     "html-to-image": "^1.11.13",
     "pg": "8.23.1"
   }

@@ -1,5 +1,4 @@
-// Uses Miniflare bundled with the repository's pinned Wrangler dependency.
-import { Miniflare } from 'miniflare';
+import { createLocalMiniflare } from '../scripts/local-miniflare.mjs';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -49,7 +48,7 @@ try {
       ),
     };
   });
-  runtime = new Miniflare({ host: 'bugdrop-managed.localhost', workers });
+  runtime = createLocalMiniflare({ host: 'bugdrop-managed.localhost', workers });
   for (const role of ['ingress', 'delivery']) {
     const worker = await runtime.getWorker(`bugdrop-managed-local-${role}`);
     const health = await worker.fetch('http://bugdrop-managed.localhost/health');

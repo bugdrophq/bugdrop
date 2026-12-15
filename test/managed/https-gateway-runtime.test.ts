@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { build } from 'esbuild';
-import { Miniflare, Log, LogLevel } from 'miniflare';
+import { type Miniflare, Log, LogLevel } from 'miniflare';
+import { createLocalMiniflare } from '../../scripts/local-miniflare.mjs';
 import { readFile } from 'node:fs/promises';
 let runtime: Miniflare;
 const calls: string[] = [];
@@ -65,7 +66,7 @@ beforeAll(async () => {
     }
     logReady() {}
   }
-  runtime = new Miniflare({
+  runtime = createLocalMiniflare({
     host: 'gateway.bugdrop.localhost',
     log: new Capture(LogLevel.NONE),
     workers: [
