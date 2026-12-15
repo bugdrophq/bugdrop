@@ -19,6 +19,11 @@ async function startPicker(coarse = false) {
   });
   const result = createElementPicker();
   await vi.advanceTimersByTimeAsync(50);
+  // Synthetic events do not register an active pointer with jsdom.
+  Object.assign(document.querySelector('#bugdrop-element-picker-overlay')!, {
+    setPointerCapture: vi.fn(),
+    releasePointerCapture: vi.fn(),
+  });
   return { result };
 }
 
