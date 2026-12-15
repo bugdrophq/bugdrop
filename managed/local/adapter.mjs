@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
-import { Miniflare, Log, LogLevel } from 'miniflare';
+import { Log, LogLevel } from 'miniflare';
+import { createLocalMiniflare } from '../../scripts/local-miniflare.mjs';
 import { Agent, getGlobalDispatcher, setGlobalDispatcher } from 'undici';
 import { createServer } from 'node:http';
 import { lookup } from 'node:dns';
@@ -199,11 +200,10 @@ export async function start({ fixtures }) {
       const deliveryConfig = JSON.parse(
         await readFile(join(root, 'managed/local/delivery.json'), 'utf8')
       );
-      runtime = new Miniflare({
-        // Only the internal bind address is numeric; every exposed URL uses the named local host.
-        host: '127.0.0.1',
+      runtime = createLocalMiniflare({
+        host: 'bugdrop-managed.localhost',
         log: new CaptureLog(LogLevel.INFO),
-        durableObjectsPersist: join(directory, 'state'),
+        resourcePersistencePath: join(directory, 'state'),
         workers: [
           {
             name: ingressConfig.name,

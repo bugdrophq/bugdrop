@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
-import { Miniflare, Log, LogLevel } from 'miniflare';
+import { Log, LogLevel } from 'miniflare';
+import { createLocalMiniflare } from '../../scripts/local-miniflare.mjs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 
@@ -39,7 +40,8 @@ it('keeps the live receipt schema usable after an expiry alarm', async () => {
     platform: 'node',
     external: ['cloudflare:workers'],
   });
-  const runtime = new Miniflare({
+  const runtime = createLocalMiniflare({
+    host: 'receipt.bugdrop.localhost',
     modules: true,
     script: bundle.outputFiles[0].text,
     scriptPath: resolve('test/managed/expiry-probe.mjs'),

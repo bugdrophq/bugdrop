@@ -1,6 +1,7 @@
 // Local-only black-box fixture. This is not the remote SDK conformance provider.
 import { build } from 'esbuild';
-import { Miniflare, Log, LogLevel } from 'miniflare';
+import { Log, LogLevel } from 'miniflare';
+import { createLocalMiniflare } from '../../scripts/local-miniflare.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -78,10 +79,10 @@ export async function start({
       },
     };
     async function boot() {
-      runtime = new Miniflare({
+      runtime = createLocalMiniflare({
         host: 'staging.bugdrop.localhost',
         log: new CaptureLog(LogLevel.INFO),
-        durableObjectsPersist: join(directory, 'state'),
+        resourcePersistencePath: join(directory, 'state'),
         workers: [
           {
             ...common,

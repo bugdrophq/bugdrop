@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { build } from 'esbuild';
-import { Miniflare, Log, LogLevel } from 'miniflare';
+import { type Miniflare, Log, LogLevel } from 'miniflare';
+import { createLocalMiniflare } from '../../scripts/local-miniflare.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -34,14 +35,14 @@ let counts = { capability: 0, confirmation: 0 };
 let candidate: { schemaVersion: 1; token: string; expiresAt: string } | undefined;
 const initial = 1800000000000;
 async function boot() {
-  runtime = new Miniflare({
+  runtime = createLocalMiniflare({
     host: 'admission.bugdrop.localhost',
     modules: true,
     script,
     compatibilityDate: '2026-06-10',
     compatibilityFlags: ['nodejs_compat'],
     durableObjects: { AUTH: { className: 'StagingAuthorization', useSQLite: true } },
-    durableObjectsPersist: join(directory, 'state'),
+    resourcePersistencePath: join(directory, 'state'),
     bindings,
     log: new Log(LogLevel.NONE),
     outboundService: () => new Response(null, { status: 403 }),
