@@ -275,7 +275,7 @@ async function bundleCandidate({ sourceDir, version, enableTestHooks, defaultFlo
   const entry = join(sourceDir, 'src/widget/index.ts');
   const fixedBaseline =
     defaultFlowRuntime === 'fixed' ? await loadFixedDefaultBaseline(sourceDir) : undefined;
-  const needsAreaCloneHook =
+  const needsScreenshotClonePatches =
     !fixedBaseline && (await readdir(dirname(entry))).includes('area-capture-scroll.ts');
   const loadedFixedBaseline = new Set();
   const result = await build({
@@ -321,8 +321,8 @@ async function bundleCandidate({ sourceDir, version, enableTestHooks, defaultFlo
               },
             },
           ]
-        : needsAreaCloneHook
-          ? [areaCaptureCloneHook()]
+        : needsScreenshotClonePatches
+          ? [screenshotCloneHook()]
           : [],
     write: false,
   });
@@ -341,9 +341,9 @@ async function bundleCandidate({ sourceDir, version, enableTestHooks, defaultFlo
   return bytes;
 }
 
-function areaCaptureCloneHook() {
+function screenshotCloneHook() {
   return {
-    name: 'area-capture-clone-hook',
+    name: 'screenshot-clone-hook',
     setup(build) {
       let installed = false;
       // html-to-image 1.11.13 has no public hook for editing the styled clone.
@@ -352,16 +352,38 @@ function areaCaptureCloneHook() {
         { filter: /[/\\]html-to-image[/\\]es[/\\]clone-node\.js$/ },
         async ({ path }) => {
           const source = await readFile(path, 'utf8');
-          const returnClone = 'cloneSelectValue(nativeNode, clonedNode);';
-          if (source.split(returnClone).length !== 2) {
-            throw new Error('html-to-image clone hook must be updated for this renderer version');
+          const selectValueCopy = 'cloneSelectValue(nativeNode, clonedNode);';
+          const symbolLookup = `const id = use.getAttribute('xlink:href');
+        if (id) {
+            const exist = clone.querySelector(id);
+            const definition = document.querySelector(id);`;
+          if ([selectValueCopy, symbolLookup].some(anchor => source.split(anchor).length !== 2)) {
+            throw new Error(
+              'html-to-image clone patches must be updated for this renderer version'
+            );
           }
           installed = true;
           return {
-            contents: source.replace(
-              returnClone,
-              `${returnClone}\n        options.onAreaClone?.(nativeNode, clonedNode);`
-            ),
+            contents: source
+              .replace(
+                selectValueCopy,
+                `${selectValueCopy}\n        options.onAreaClone?.(nativeNode, clonedNode);`
+              )
+              .replace(
+                symbolLookup,
+                // Only resolve local xlink references that the SVG actually uses.
+                `const id = use.getAttribute('xlink:href');
+        const href = use.getAttribute('href') ?? id;
+        if (id?.startsWith('#') && id.length > 1 && id === href) {
+            let fragment = id.slice(1);
+            try {
+                fragment = decodeURIComponent(fragment);
+            } catch {
+                // A literal percent sign can be part of an SVG ID.
+            }
+            const exist = clone.querySelector('#' + CSS.escape(fragment));
+            const definition = use.ownerDocument.getElementById(fragment);`
+              ),
             loader: 'js',
             resolveDir: dirname(path),
           };
@@ -370,7 +392,7 @@ function areaCaptureCloneHook() {
       build.onEnd(result => {
         if (!installed && result.errors.length === 0) {
           return {
-            errors: [{ text: 'Widget build did not install the html-to-image clone hook' }],
+            errors: [{ text: 'Widget build did not install the html-to-image clone patches' }],
           };
         }
       });
