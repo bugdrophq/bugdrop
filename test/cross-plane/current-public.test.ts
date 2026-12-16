@@ -20,6 +20,7 @@ import areaScroll from './fixtures/current-public-baseline.v16.json';
 import czechLocale from './fixtures/current-public-baseline.v17.json';
 import sharedLocale from './fixtures/current-public-baseline.v18.json';
 import informalGerman from './fixtures/current-public-baseline.v19.json';
+import svgCapture from './fixtures/current-public-baseline.v20.json';
 
 function isPublicPath(path: string): boolean {
   return (
@@ -296,19 +297,33 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
     );
   }, 30_000);
 
-  it('limits informal German to its declared public source delta', () => {
+  it('pins the v19 informal German tree before fixing SVG screenshots', () => {
+    const commit = svgCapture.approvedDelta.baseCommit;
+    expect(svgCapture.approvedDelta.previousBaseline).toBe('current-public-baseline.v19.json');
+    expect(svgCapture.approvedDelta.previousSha256).toBe(informalGerman.sha256);
+    const paths = publicFilesAt(commit);
+    expect(publicChangesAt(informalGerman.approvedDelta.baseCommit, commit)).toEqual(
+      informalGerman.approvedDelta.changedPublicSources
+    );
+    expect(paths.length).toBe(informalGerman.fileCount);
+    expect(fingerprint(paths, path => execFileSync('git', ['show', `${commit}:${path}`]))).toBe(
+      informalGerman.sha256
+    );
+  }, 30_000);
+
+  it('limits the SVG screenshot fix to its declared public source delta', () => {
     const paths = publicFiles();
-    const base = informalGerman.approvedDelta.baseCommit;
+    const base = svgCapture.approvedDelta.baseCommit;
     const prior = publicFilesAt(base);
     const changed = paths.filter(
       path =>
         !prior.includes(path) ||
         !readFileSync(path).equals(execFileSync('git', ['show', `${base}:${path}`]))
     );
-    expect(changed).toEqual(informalGerman.approvedDelta.changedPublicSources);
+    expect(changed).toEqual(svgCapture.approvedDelta.changedPublicSources);
     expect(prior.filter(path => !paths.includes(path))).toEqual([]);
-    expect(paths.length).toBe(informalGerman.fileCount);
-    expect(fingerprint(paths, readFileSync)).toBe(informalGerman.sha256);
+    expect(paths.length).toBe(svgCapture.fileCount);
+    expect(fingerprint(paths, readFileSync)).toBe(svgCapture.sha256);
   }, 30_000);
 
   it.each([
@@ -331,6 +346,6 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
       const bytes = readFileSync(path);
       return path === target ? Buffer.concat([bytes, Buffer.from('\nMANAGED_MUTATION')]) : bytes;
     });
-    expect(hash).not.toBe(informalGerman.sha256);
+    expect(hash).not.toBe(svgCapture.sha256);
   });
 });
