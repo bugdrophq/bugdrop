@@ -31,7 +31,7 @@ async function openFixture(page: Page) {
       body: `<!doctype html><meta charset="utf-8">
         <style>
           body { margin: 0; min-height: 100vh; background: white; }
-          #icon-panel { display: block; position: relative; width: 144px; height: 80px;
+          #icon-panel { display: block; position: relative; width: 176px; height: 80px;
             border: 0; padding: 0; background: white; }
           .icon { position: absolute; top: 24px; width: 24px; height: 24px; }
         </style>
@@ -39,6 +39,9 @@ async function openFixture(page: Page) {
           <defs>
             <symbol id="legacy:icon" viewBox="0 0 24 24">
               <rect width="24" height="24" fill="#22c55e"/>
+            </symbol>
+            <symbol id="encoded-icon" viewBox="0 0 24 24">
+              <rect width="24" height="24" fill="#ea580c"/>
             </symbol>
           </defs>
         </svg>
@@ -56,6 +59,9 @@ async function openFixture(page: Page) {
               </symbol>
             </defs>
             <use href="#modern:icon" xlink:href="/old.svg#icon"/>
+          </svg>
+          <svg class="icon" style="left:120px">
+            <use href="#%65ncoded-icon" xlink:href="#encoded-icon"/>
           </svg>
         </button>
         <script src="/widget.js" data-repo="example/svg-test" data-screenshot="optional"
@@ -94,7 +100,7 @@ for (const mode of ['full page', 'selected area', 'selected element'] as const) 
       await expect(page.locator('#bugdrop-area-picker-overlay')).toBeVisible();
       await page.mouse.move(offset, offset);
       await page.mouse.down();
-      await page.mouse.move(130, 72, { steps: 5 });
+      await page.mouse.move(160, 72, { steps: 5 });
       await page.mouse.up();
     } else {
       await host.locator('[data-action="element"]').click();
@@ -124,7 +130,7 @@ for (const mode of ['full page', 'selected area', 'selected element'] as const) 
         canvas.height = image.naturalHeight;
         const context = canvas.getContext('2d')!;
         context.drawImage(image, 0, 0);
-        return [68, 100].map(x =>
+        return [68, 100, 132].map(x =>
           Array.from(context.getImageData(x - offset, 36 - offset, 1, 1).data)
         );
       },
@@ -133,6 +139,7 @@ for (const mode of ['full page', 'selected area', 'selected element'] as const) 
     expect(pixels).toEqual([
       [34, 197, 94, 255],
       [37, 99, 235, 255],
+      [234, 88, 12, 255],
     ]);
   });
 }
