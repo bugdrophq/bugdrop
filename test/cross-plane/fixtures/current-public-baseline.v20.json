@@ -2,12 +2,12 @@
   "schemaVersion": 20,
   "description": "SVG references in Classic screenshot capture. Sorted path + NUL + bytes + NUL.",
   "fileCount": 162,
-  "sha256": "e74c9b469062019e2e39e63a431b2a6818765bebb8c1128b87f3b1c17339586b",
+  "sha256": "64812d258072208cfdaecb729555dbf7450d8751293298a055597297ca9d5110",
   "approvedDelta": {
     "previousBaseline": "current-public-baseline.v19.json",
     "previousSha256": "8adc60a24c32a37ee7dc21ff5d2c85993e259ce6d5537e58fd61f54ddb691a5e",
     "baseCommit": "45f4786f75ae674ddb5228b9e56ed170f4080c6a",
     "changedPublicSources": ["scripts/build-widget.js"],
-    "reason": "Fixes issue #508 by limiting SVG symbol lookups to same-document fragment IDs and preserving equivalent percent-encoded references during screenshot capture."
+    "reason": "Fixes issue #508 by restricting the legacy SVG symbol lookup to same-document fragment IDs during screenshot capture."
   }
 }

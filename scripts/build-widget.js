@@ -353,16 +353,11 @@ function screenshotCloneHook() {
         async ({ path }) => {
           const source = await readFile(path, 'utf8');
           const selectValueCopy = 'cloneSelectValue(nativeNode, clonedNode);';
-          const symbolResolver = 'async function ensureSVGSymbols(clone, options) {';
           const symbolLookup = `const id = use.getAttribute('xlink:href');
         if (id) {
             const exist = clone.querySelector(id);
             const definition = document.querySelector(id);`;
-          if (
-            [selectValueCopy, symbolResolver, symbolLookup].some(
-              anchor => source.split(anchor).length !== 2
-            )
-          ) {
+          if ([selectValueCopy, symbolLookup].some(anchor => source.split(anchor).length !== 2)) {
             throw new Error(
               'html-to-image clone patches must be updated for this renderer version'
             );
@@ -375,26 +370,16 @@ function screenshotCloneHook() {
                 `${selectValueCopy}\n        options.onAreaClone?.(nativeNode, clonedNode);`
               )
               .replace(
-                symbolResolver,
-                `function decodeSvgFragment(reference) {
-    const fragment = reference.slice(1);
-    try {
-        return decodeURIComponent(fragment);
-    } catch {
-        // A literal percent sign can be part of an SVG ID.
-        return fragment;
-    }
-}
-${symbolResolver}`
-              )
-              .replace(
                 symbolLookup,
-                // Only resolve local xlink references that the SVG actually uses.
-                `const id = use.getAttribute('xlink:href');
-        const href = use.getAttribute('href') ?? id;
-        if (id?.startsWith('#') && id.length > 1 && href.startsWith('#')) {
-            const fragment = decodeSvgFragment(id);
-            if (href !== id && decodeSvgFragment(href) !== fragment) continue;
+                // Preserve local xlink lookup and let the browser apply href precedence.
+                `const id = use.getAttribute('xlink:href')?.replace(/^[\\x00-\\x20]+|[\\x00-\\x20]+$/g, '');
+        if (id?.startsWith('#') && id.length > 1) {
+            let fragment = id.slice(1);
+            try {
+                fragment = decodeURIComponent(fragment);
+            } catch {
+                // A literal percent sign can be part of an SVG ID.
+            }
             const exist = clone.querySelector('#' + CSS.escape(fragment));
             const definition = use.ownerDocument.getElementById(fragment);`
               ),

@@ -58,10 +58,10 @@ async function openFixture(page: Page) {
                 <rect width="24" height="24" fill="#2563eb"/>
               </symbol>
             </defs>
-            <use href="#modern:icon" xlink:href="/old.svg#icon"/>
+            <use href="#modern:icon" xlink:href="#legacy:icon"/>
           </svg>
           <svg class="icon" style="left:120px">
-            <use href="#%65ncoded-icon" xlink:href="#encoded-icon"/>
+            <use href="#%65ncoded-icon " xlink:href="#encoded-icon"/>
           </svg>
         </button>
         <script src="/widget.js" data-repo="example/svg-test" data-screenshot="optional"
