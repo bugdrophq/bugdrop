@@ -5,7 +5,11 @@ import { pathToFileURL } from 'node:url';
 /** Admission is required only for watchdog requests; no response is treated as permission. */
 export async function admitHeartbeat({ environment = process.env, fetchImpl = fetch } = {}) {
   const recoveryId = environment.BUGDROP_RECOVERY_ID || '';
-  if (!recoveryId) return true;
+  if (environment.BUGDROP_REQUIRE_RESERVATION === 'true') {
+    if (!recoveryId || environment.GITHUB_RUN_ATTEMPT !== '1') {
+      throw new Error('watchdog_admission_configuration');
+    }
+  } else if (!recoveryId) return true;
   const {
     GITHUB_RUN_ID: runId,
     GITHUB_RUN_ATTEMPT: runAttempt,

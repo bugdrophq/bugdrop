@@ -42,6 +42,8 @@ describe('heartbeat admission', () => {
     ).rejects.toThrow();
   });
   it.each([
+    { BUGDROP_REQUIRE_RESERVATION: 'true', BUGDROP_RECOVERY_ID: '' },
+    { BUGDROP_REQUIRE_RESERVATION: 'true', GITHUB_RUN_ATTEMPT: '2' },
     { BUGDROP_RECOVERY_ID: 'bad\nvalue' },
     { WATCHDOG_ADMISSION_SECRET: '' },
     { BUGDROP_CONTROLLED_FAILURE: 'true' },
