@@ -135,3 +135,69 @@ describe('checkout failure regression', () => {
     }
   });
 });
+
+describe('Vercel dispatch-only workflow', () => {
+  const read = () => parse(readFileSync('.github/workflows/vercel-heartbeat.yml', 'utf8'));
+  const github = {
+    repository: 'bugdrophq/bugdrop',
+    event_name: 'workflow_dispatch',
+    ref: 'refs/heads/watchdog-canary',
+    run_attempt: '1',
+  };
+  const inputs = { recovery_id: 'wd-' + 'a'.repeat(32), controlled_failure: false };
+  const vars = {
+    BUGDROP_PRODUCTION_HEARTBEAT_MODE: 'vercel-primary',
+    BUGDROP_HEARTBEAT_WATCHDOG_ENABLED: 'true',
+  };
+  const allowed = (job: string, context = github, args = inputs, flags = vars) => {
+    const expr = read().jobs[job].if.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
+    const needs = { heartbeat: { result: 'success', outputs: { admitted: 'true' } } };
+    return new Function('github', 'inputs', 'vars', 'always', 'needs', `return Boolean(${expr})`)(
+      context,
+      args,
+      flags,
+      () => true,
+      needs
+    );
+  };
+  it('requires an explicit reservation on the protected branch, even for manual runs', () => {
+    expect(Object.keys(read().on)).toEqual(['workflow_dispatch']);
+    expect(read().on.workflow_dispatch.inputs.recovery_id.required).toBe(true);
+    expect(allowed('heartbeat')).toBe(true);
+    expect(allowed('heartbeat', github, { ...inputs, recovery_id: '' })).toBe(false);
+    expect(allowed('heartbeat', github, { ...inputs, controlled_failure: true })).toBe(false);
+    expect(
+      allowed('heartbeat', github, inputs, {
+        ...vars,
+        BUGDROP_PRODUCTION_HEARTBEAT_MODE: 'four-hour',
+      })
+    ).toBe(false);
+    expect(
+      allowed('heartbeat', github, inputs, { ...vars, BUGDROP_HEARTBEAT_WATCHDOG_ENABLED: 'false' })
+    ).toBe(false);
+    for (const override of [
+      { ref: 'refs/heads/main' },
+      { repository: 'other/repo' },
+      { event_name: 'schedule' },
+    ])
+      expect(allowed('heartbeat', { ...github, ...override })).toBe(false);
+  });
+  it.each(['heartbeat', 'conclusion', 'incident'])(
+    'denies reruns of %s even with reused success outputs',
+    job => {
+      expect(allowed(job)).toBe(true);
+      expect(allowed(job, { ...github, run_attempt: '2' })).toBe(false);
+    }
+  );
+  it('retains the complete production transaction, incident handling and authenticated sender', () => {
+    const primary = read();
+    expect(primary.concurrency).toEqual(workflow.concurrency);
+    for (const job of Object.keys(workflow.jobs)) {
+      primary.jobs[job].if = workflow.jobs[job].if;
+    }
+    const admission = primary.jobs.heartbeat.steps.find((s: Step) => s.id === 'admission');
+    expect(admission.env.BUGDROP_REQUIRE_RESERVATION).toBe('true');
+    delete admission.env.BUGDROP_REQUIRE_RESERVATION;
+    expect(primary.jobs).toEqual(workflow.jobs);
+  });
+});

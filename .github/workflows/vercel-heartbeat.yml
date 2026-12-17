@@ -1,0 +1,651 @@
+name: Vercel Heartbeat
+run-name: ${{ inputs.recovery_id && format('Production Heartbeat watchdog v1 {0}', inputs.recovery_id) || 'Production Heartbeat' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      recovery_id:
+        description: Reserved production heartbeat ID
+        required: true
+        type: string
+      controlled_failure:
+        description: Must be false for automatic heartbeats
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bugdrop-production-heartbeat
+  cancel-in-progress: false
+
+jobs:
+  heartbeat:
+    name: Production synthetic transaction
+    if: >-
+      ${{ github.repository == 'bugdrophq/bugdrop' &&
+          github.ref == 'refs/heads/watchdog-canary' &&
+          github.event_name == 'workflow_dispatch' &&
+          github.run_attempt == '1' && inputs.recovery_id && !inputs.controlled_failure &&
+          vars.BUGDROP_PRODUCTION_HEARTBEAT_MODE == 'vercel-primary' &&
+          vars.BUGDROP_HEARTBEAT_WATCHDOG_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      admitted: ${{ steps.admission.outputs.admitted }}
+      heartbeat_ok: ${{ steps.summarize.outputs.heartbeat_ok }}
+      evidence_outcome: ${{ steps.summarize.outputs.evidence_outcome }}
+      evidence_reason: ${{ steps.summarize.outputs.evidence_reason }}
+      evidence_observed_at: ${{ steps.summarize.outputs.evidence_observed_at }}
+      checkout_outcome: ${{ steps.checkout.outcome }}
+      node_outcome: ${{ steps.node.outcome }}
+      install_outcome: ${{ steps.install.outcome }}
+      config_outcome: ${{ steps.config.outcome }}
+      browser_outcome: ${{ steps.browser.outcome }}
+      identity_outcome: ${{ steps.identity.outcome }}
+      preflight_outcome: ${{ steps.preflight.outcome }}
+      venue_outcome: ${{ steps.venue.outcome }}
+      canary_outcome: ${{ steps.canary.outcome }}
+      verify_outcome: ${{ steps.verify.outcome }}
+      no_submission: ${{ steps.cleanup.outputs.no_submission }}
+      cleanup_outcome: ${{ steps.cleanup.outcome }}
+      sweep_outcome: ${{ steps.sweep.outcome }}
+      summarize_outcome: ${{ steps.summarize.outcome }}
+      artifact_prepare_outcome: ${{ steps.prepare-artifact.outcome }}
+      artifact_outcome: ${{ steps.artifact.outcome }}
+    steps:
+      - name: Check out heartbeat code
+        id: checkout
+        timeout-minutes: 1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Watchdog admission v1
+        id: admission
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 1
+        env:
+          BUGDROP_REQUIRE_RESERVATION: 'true'
+          BUGDROP_RECOVERY_ID: ${{ inputs.recovery_id }}
+          BUGDROP_CONTROLLED_FAILURE: ${{ inputs.controlled_failure || false }}
+          WATCHDOG_ADMISSION_SECRET: ${{ secrets.WATCHDOG_ADMISSION_SECRET }}
+        run: node scripts/production-heartbeat-admission.mjs
+
+      - name: Set up Node
+        id: node
+        timeout-minutes: 1
+        if: ${{ !cancelled() && steps.admission.outputs.admitted == 'true' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        continue-on-error: true
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        id: install
+        timeout-minutes: 2
+        if: ${{ !cancelled() && steps.admission.outputs.admitted == 'true' && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        continue-on-error: true
+        run: npm ci
+
+      - name: Validate production heartbeat configuration
+        id: config
+        timeout-minutes: 1
+        if: ${{ !cancelled() && steps.admission.outputs.admitted == 'true' && steps.install.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          BUGDROP_HEARTBEAT_WIDGET_ORIGIN: ${{ vars.BUGDROP_HEARTBEAT_WIDGET_ORIGIN }}
+          BUGDROP_HEARTBEAT_VENUE_ORIGIN: ${{ vars.BUGDROP_HEARTBEAT_VENUE_ORIGIN }}
+          BUGDROP_HEARTBEAT_TEST_REPO: ${{ vars.BUGDROP_HEARTBEAT_TEST_REPO }}
+          BUGDROP_HEARTBEAT_EXPECTED_AUTHOR: ${{ vars.BUGDROP_HEARTBEAT_EXPECTED_AUTHOR }}
+          BUGDROP_HEARTBEAT_EXPECTED_LABELS: ${{ vars.BUGDROP_HEARTBEAT_EXPECTED_LABELS }}
+          BUGDROP_TEST_REPOSITORY: ${{ vars.BUGDROP_TEST_REPOSITORY }}
+        run: node scripts/production-heartbeat-config.mjs export
+
+      - name: Install Chromium
+        id: browser
+        timeout-minutes: 3
+        if: >-
+          !cancelled() && steps.admission.outputs.admitted == 'true' && steps.install.outcome == 'success' &&
+          steps.config.outcome == 'success'
+        continue-on-error: true
+        run: npx playwright install --with-deps chromium
+
+      - name: Observe strict production identity
+        id: identity
+        timeout-minutes: 1
+        if: >-
+          !cancelled() && steps.admission.outputs.admitted == 'true' && steps.install.outcome == 'success' &&
+          steps.config.outcome == 'success'
+        continue-on-error: true
+        run: |
+          identity_json=$(node scripts/release/verify-live.mjs observe)
+          worker_sha=$(jq -er '.buildSha | select(test("^[a-f0-9]{40}$"))' <<< "$identity_json")
+          widget_sha=$(jq -er '.widgetSha256 | select(test("^[a-f0-9]{64}$"))' <<< "$identity_json")
+          fixture_path="$RUNNER_TEMP/bugdrop-production-widget-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.js"
+          candidate_path="$fixture_path.candidate"
+          curl --max-time 30 -sSf "$EXPECTED_WIDGET_ORIGIN/widget.js" -o "$candidate_path"
+          actual_sha=$(shasum -a 256 "$candidate_path" | awk '{print $1}')
+          test "$actual_sha" = "$widget_sha"
+          mv "$candidate_path" "$fixture_path"
+          echo "EXPECTED_WORKER_SHA=$worker_sha" >> "$GITHUB_ENV"
+          echo "EXPECTED_WIDGET_SHA256=$widget_sha" >> "$GITHUB_ENV"
+          echo "EXACT_WIDGET_FIXTURE_PATH=$fixture_path" >> "$GITHUB_ENV"
+          echo "BUGDROP_CANARY_MARKER=bugdrop-production-heartbeat:${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}:${worker_sha}" >> "$GITHUB_ENV"
+          echo "BUGDROP_CANARY_RESULT_FILE=$RUNNER_TEMP/production-heartbeat-result.json" >> "$GITHUB_ENV"
+          echo "BUGDROP_CANARY_ATTEMPT_FILE=$RUNNER_TEMP/production-heartbeat-attempt" >> "$GITHUB_ENV"
+          echo "BUGDROP_CANARY_POST_EVIDENCE_FILE=$RUNNER_TEMP/production-heartbeat-post-evidence" >> "$GITHUB_ENV"
+          echo "BUGDROP_CANARY_EVIDENCE_FILE=$RUNNER_TEMP/production-heartbeat-evidence.json" >> "$GITHUB_ENV"
+          echo "LIVE_TARGET=production" >> "$GITHUB_ENV"
+
+      - name: Mint monitoring-only GitHub App token
+        id: heartbeat-monitor-token
+        timeout-minutes: 1
+        if: ${{ !cancelled() && steps.admission.outputs.admitted == 'true' && steps.checkout.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.BUGDROP_HEARTBEAT_MONITOR_APP_ID }}
+          private-key: ${{ secrets.BUGDROP_HEARTBEAT_MONITOR_PRIVATE_KEY }}
+          owner: ${{ env.BUGDROP_CANARY_REPO_OWNER }}
+          repositories: ${{ env.BUGDROP_CANARY_REPO_NAME }}
+          permission-issues: write
+
+      - name: Preflight production heartbeat cleanup
+        id: preflight
+        timeout-minutes: 1
+        if: ${{ !cancelled() && steps.admission.outputs.admitted == 'true' && steps.identity.outcome == 'success' }}
+        continue-on-error: true
+        run: >-
+          node scripts/github-issue-canary.mjs preflight
+          --profile production
+          --repo "$BUGDROP_CANARY_REPO"
+          --prefix "[BugDrop production heartbeat]" > /dev/null
+        env:
+          BUGDROP_CANARY_GITHUB_TOKEN: ${{ steps.heartbeat-monitor-token.outputs.token }}
+
+      - name: Verify fixed production venue
+        id: venue
+        timeout-minutes: 1
+        if: ${{ !cancelled() && steps.admission.outputs.admitted == 'true' && steps.identity.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          bypass_args=()
+          if [ -n "$VERCEL_AUTOMATION_BYPASS_SECRET" ]; then
+            bypass_args=(-H "x-vercel-protection-bypass:${VERCEL_AUTOMATION_BYPASS_SECRET}")
+          fi
+          html=$(curl --max-time 30 -sSf "${bypass_args[@]}" "$PLAYWRIGHT_BASE_URL")
+          grep -Fq "$EXPECTED_WIDGET_ORIGIN/widget.js" <<< "$html"
+
+      - name: Run one production Issue canary
+        id: canary
+        timeout-minutes: 4
+        if: >-
+          !cancelled() && steps.admission.outputs.admitted == 'true' && steps.browser.outcome == 'success' &&
+          steps.identity.outcome == 'success' && steps.preflight.outcome == 'success' &&
+          steps.venue.outcome == 'success'
+        continue-on-error: true
+        env:
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          : > "$BUGDROP_CANARY_ATTEMPT_FILE"
+          npx playwright test e2e/widget.issue-canary.spec.ts --project=chromium-issue-canary --workers=1 --retries=0
+
+      - name: Verify production canary independently
+        id: verify
+        timeout-minutes: 2
+        if: always() && steps.admission.outputs.admitted == 'true' && steps.canary.outcome == 'success'
+        continue-on-error: true
+        run: >-
+          node scripts/github-issue-canary.mjs verify
+          --profile production
+          --repo "$BUGDROP_CANARY_REPO"
+          --marker "$BUGDROP_CANARY_MARKER"
+          --expected-sha "$EXPECTED_WORKER_SHA"
+          --result-file "$BUGDROP_CANARY_RESULT_FILE" > /dev/null
+        env:
+          BUGDROP_CANARY_GITHUB_TOKEN: ${{ steps.heartbeat-monitor-token.outputs.token }}
+
+      - name: Classify sanitized authoritative delivery evidence
+        id: evidence
+        timeout-minutes: 2
+        if: always() && steps.identity.outcome == 'success' && steps.admission.outputs.admitted == 'true'
+        continue-on-error: true
+        run: >-
+          node scripts/github-issue-canary.mjs evidence
+          --profile production
+          --repo "$BUGDROP_CANARY_REPO"
+          --marker "$BUGDROP_CANARY_MARKER"
+          --expected-sha "$EXPECTED_WORKER_SHA"
+          --result-file "$BUGDROP_CANARY_RESULT_FILE"
+          --attempt-file "$BUGDROP_CANARY_ATTEMPT_FILE"
+          --post-evidence-file "$BUGDROP_CANARY_POST_EVIDENCE_FILE"
+          --evidence-file "$BUGDROP_CANARY_EVIDENCE_FILE"
+          > /dev/null
+        env:
+          BUGDROP_CANARY_GITHUB_TOKEN: ${{ steps.heartbeat-monitor-token.outputs.token }}
+
+      - name: Cleanup current production marker
+        id: cleanup
+        timeout-minutes: 2
+        if: always() && steps.identity.outcome == 'success' && steps.admission.outputs.admitted == 'true'
+        continue-on-error: true
+        run: |
+          if [ ! -f "$BUGDROP_CANARY_ATTEMPT_FILE" ]; then
+            echo 'The production canary never started; no current marker can exist.'
+            echo 'no_submission=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node scripts/github-issue-canary.mjs cleanup \
+            --profile production \
+            --repo "$BUGDROP_CANARY_REPO" \
+            --marker "$BUGDROP_CANARY_MARKER" > /dev/null
+        env:
+          BUGDROP_CANARY_GITHUB_TOKEN: ${{ steps.heartbeat-monitor-token.outputs.token }}
+
+      - name: Final production-prefix sweep
+        id: sweep
+        timeout-minutes: 2
+        if: always() && steps.checkout.outcome == 'success' && steps.admission.outputs.admitted == 'true'
+        continue-on-error: true
+        run: >-
+          node scripts/github-issue-canary.mjs sweep
+          --profile production
+          --repo "$BUGDROP_CANARY_REPO"
+          --prefix "[BugDrop production heartbeat]" > /dev/null
+        env:
+          BUGDROP_CANARY_GITHUB_TOKEN: ${{ steps.heartbeat-monitor-token.outputs.token }}
+
+      - name: Controlled post-cleanup failure
+        id: controlled
+        timeout-minutes: 1
+        if: always() && steps.admission.outputs.admitted == 'true' && github.event_name == 'workflow_dispatch' && inputs.controlled_failure
+        continue-on-error: true
+        run: |
+          echo 'Controlled failure requested after cleanup and sweep.'
+          exit 1
+
+      - name: Summarize heartbeat stages
+        id: summarize
+        timeout-minutes: 1
+        if: always() && steps.admission.outputs.admitted == 'true'
+        continue-on-error: true
+        env:
+          CHECKOUT: ${{ steps.checkout.outcome }}
+          NODE: ${{ steps.node.outcome }}
+          INSTALL: ${{ steps.install.outcome }}
+          CONFIG: ${{ steps.config.outcome }}
+          BROWSER: ${{ steps.browser.outcome }}
+          IDENTITY: ${{ steps.identity.outcome }}
+          PREFLIGHT: ${{ steps.preflight.outcome }}
+          VENUE: ${{ steps.venue.outcome }}
+          CANARY: ${{ steps.canary.outcome }}
+          VERIFY: ${{ steps.verify.outcome }}
+          EVIDENCE: ${{ steps.evidence.outcome }}
+          CLEANUP: ${{ steps.cleanup.outcome }}
+          SWEEP: ${{ steps.sweep.outcome }}
+          CONTROLLED: ${{ steps.controlled.outcome }}
+        run: |
+          heartbeat_ok=true
+          for outcome in "$CHECKOUT" "$NODE" "$INSTALL" "$CONFIG" "$BROWSER" "$IDENTITY" "$PREFLIGHT" "$VENUE" "$CANARY" "$VERIFY" "$CLEANUP" "$SWEEP"; do
+            if [ "$outcome" != success ]; then heartbeat_ok=false; fi
+          done
+          if [ "$CONTROLLED" = failure ]; then heartbeat_ok=false; fi
+          evidence_verified=false
+          evidence_outputs=
+          if [ "$EVIDENCE" = success ] && [ -s "$BUGDROP_CANARY_EVIDENCE_FILE" ]; then
+            if evidence_candidate_outputs=$(jq -er '
+              select(
+                type == "object" and
+                (keys == ["observedAt", "outcome", "reasonCode", "schemaVersion"]) and
+                .schemaVersion == 1 and
+                (.observedAt | type == "string") and
+                (
+                  (.outcome == "verified" and .reasonCode == "issue_verified") or
+                  (.outcome == "delivery_failed" and (.reasonCode == "issue_absent" or .reasonCode == "issue_duplicate" or .reasonCode == "issue_contract_invalid")) or
+                  (.outcome == "inconclusive" and (.reasonCode as $reason | ["setup_failed", "identity_failed", "venue_failed", "browser_inconclusive", "github_network", "github_5xx", "github_rate_limited", "github_auth_failed", "cleanup_failed", "sweep_failed", "artifact_failed", "incident_failed", "classification_failed"] | index($reason)))
+                )
+              )
+              | "evidence_outcome=\(.outcome)\nevidence_reason=\(.reasonCode)\nevidence_observed_at=\(.observedAt)"
+            ' "$BUGDROP_CANARY_EVIDENCE_FILE") &&
+              node -e '
+                const { readFileSync } = require("node:fs");
+                const value = JSON.parse(readFileSync(process.argv[1], "utf8")).observedAt;
+                const parsed = new Date(value);
+                if (
+                  typeof value !== "string" ||
+                  !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/.test(value) ||
+                  Number.isNaN(parsed.getTime()) ||
+                  parsed.toISOString() !== value
+                ) process.exit(1);
+              ' "$BUGDROP_CANARY_EVIDENCE_FILE"; then
+              evidence_outputs=$evidence_candidate_outputs
+              if jq -e '.outcome == "verified" and .reasonCode == "issue_verified"' "$BUGDROP_CANARY_EVIDENCE_FILE" > /dev/null; then
+                evidence_verified=true
+              fi
+            fi
+          fi
+          if [ "$evidence_verified" != true ]; then heartbeat_ok=false; fi
+          diagnostics_path="$RUNNER_TEMP/production-heartbeat-diagnostics.json"
+          diagnostics_tmp="$RUNNER_TEMP/production-heartbeat-diagnostics.tmp"
+          trap 'rm -f -- "$diagnostics_tmp"' EXIT
+          jq -n \
+            --argjson schemaVersion 1 \
+            --arg checkout "$CHECKOUT" \
+            --arg node "$NODE" \
+            --arg install "$INSTALL" \
+            --arg config "$CONFIG" \
+            --arg browser "$BROWSER" \
+            --arg identity "$IDENTITY" \
+            --arg preflight "$PREFLIGHT" \
+            --arg venue "$VENUE" \
+            --arg canary "$CANARY" \
+            --arg verify "$VERIFY" \
+            --arg evidence "$EVIDENCE" \
+            --arg cleanup "$CLEANUP" \
+            --arg sweep "$SWEEP" \
+            --arg controlled "$CONTROLLED" \
+            --arg heartbeatOk "$heartbeat_ok" \
+            '{schemaVersion: $schemaVersion, stages: {checkout: $checkout, node: $node, install: $install, config: $config, browser: $browser, identity: $identity, preflight: $preflight, venue: $venue, canary: $canary, verify: $verify, evidence: $evidence, cleanup: $cleanup, sweep: $sweep, controlled: $controlled}, heartbeatOk: ($heartbeatOk == "true")}' \
+            > "$diagnostics_tmp"
+          test -s "$diagnostics_tmp"
+          jq -e '
+            type == "object" and
+            (keys == ["heartbeatOk", "schemaVersion", "stages"]) and
+            .schemaVersion == 1 and
+            (.heartbeatOk | type == "boolean") and
+            (.stages | type == "object") and
+            (.stages | keys == ["browser", "canary", "checkout", "cleanup", "config", "controlled", "evidence", "identity", "install", "node", "preflight", "sweep", "venue", "verify"]) and
+            ([.stages[] | select(. != "success" and . != "failure" and . != "skipped" and . != "cancelled")] | length == 0)
+          ' "$diagnostics_tmp" > /dev/null
+          mv "$diagnostics_tmp" "$diagnostics_path"
+          trap - EXIT
+          echo "heartbeat_ok=$heartbeat_ok" >> "$GITHUB_OUTPUT"
+          if [ -n "$evidence_outputs" ]; then
+            printf '%s\n' "$evidence_outputs" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prepare heartbeat diagnostics artifact
+        id: prepare-artifact
+        timeout-minutes: 1
+        if: always() && steps.admission.outputs.admitted == 'true'
+        continue-on-error: true
+        run: |
+          diagnostics_path="$RUNNER_TEMP/production-heartbeat-diagnostics.json"
+          artifact_path="$RUNNER_TEMP/production-heartbeat-artifact"
+          mkdir -p "$artifact_path"
+          test -s "$diagnostics_path"
+          jq -e '
+            type == "object" and
+            (keys == ["heartbeatOk", "schemaVersion", "stages"]) and
+            .schemaVersion == 1 and
+            (.heartbeatOk | type == "boolean") and
+            (.stages | type == "object") and
+            (.stages | keys == ["browser", "canary", "checkout", "cleanup", "config", "controlled", "evidence", "identity", "install", "node", "preflight", "sweep", "venue", "verify"]) and
+            ([.stages[] | select(. != "success" and . != "failure" and . != "skipped" and . != "cancelled")] | length == 0)
+          ' "$diagnostics_path" > /dev/null
+          cp "$diagnostics_path" "$artifact_path/diagnostics.json"
+
+      - name: Upload heartbeat diagnostics
+        id: artifact
+        timeout-minutes: 1
+        if: always() && steps.admission.outputs.admitted == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: production-heartbeat-diagnostics-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/production-heartbeat-artifact/
+          if-no-files-found: error
+          retention-days: 7
+
+  incident:
+    name: Reconcile heartbeat incident
+    needs: heartbeat
+    if: always() && github.run_attempt == '1' && needs.heartbeat.result != 'skipped' && needs.heartbeat.outputs.admitted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      transition: ${{ steps.reconcile.outputs.transition }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Reconcile one stable incident Issue
+        id: reconcile
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HEARTBEAT_OK: ${{ needs.heartbeat.outputs.heartbeat_ok }}
+          SUMMARIZE_OUTCOME: ${{ needs.heartbeat.outputs.summarize_outcome }}
+          CLEANUP_OUTCOME: ${{ needs.heartbeat.outputs.cleanup_outcome }}
+          SWEEP_OUTCOME: ${{ needs.heartbeat.outputs.sweep_outcome }}
+          ARTIFACT_PREPARE_OUTCOME: ${{ needs.heartbeat.outputs.artifact_prepare_outcome }}
+          ARTIFACT_OUTCOME: ${{ needs.heartbeat.outputs.artifact_outcome }}
+          EVIDENCE_OUTCOME: ${{ needs.heartbeat.outputs.evidence_outcome }}
+          EVIDENCE_REASON: ${{ needs.heartbeat.outputs.evidence_reason }}
+          BUGDROP_HEARTBEAT_INCIDENT_REPO: ${{ github.repository }}
+        run: |
+          outcome=inconclusive
+          reason="${EVIDENCE_REASON:-classification_failed}"
+          if [ "$EVIDENCE_OUTCOME" = delivery_failed ]; then
+            outcome=failure
+          elif [ "$EVIDENCE_OUTCOME" = verified ] && [ "$HEARTBEAT_OK" = true ] && [ "$SUMMARIZE_OUTCOME" = success ] && [ "$ARTIFACT_PREPARE_OUTCOME" = success ] && [ "$ARTIFACT_OUTCOME" = success ]; then
+            outcome=recovery
+          elif [ "$EVIDENCE_OUTCOME" = verified ]; then
+            if [ "$CLEANUP_OUTCOME" != success ]; then
+              reason=cleanup_failed
+            elif [ "$SWEEP_OUTCOME" != success ]; then
+              reason=sweep_failed
+            elif [ "$ARTIFACT_PREPARE_OUTCOME" != success ] || [ "$ARTIFACT_OUTCOME" != success ]; then
+              reason=artifact_failed
+            else
+              reason=classification_failed
+            fi
+          fi
+          node scripts/github-heartbeat-incident.mjs "$outcome" \
+            --reason-code "$reason" > /dev/null
+          echo "transition=$outcome" >> "$GITHUB_OUTPUT"
+
+  conclusion:
+    name: Production Heartbeat Conclusion
+    timeout-minutes: 5
+    needs: [heartbeat, incident]
+    if: always() && github.run_attempt == '1' && needs.heartbeat.result != 'skipped' && needs.heartbeat.outputs.admitted == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out outcome sender
+        id: checkout
+        timeout-minutes: 1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        with:
+          persist-credentials: false
+
+      - name: Classify final sanitized outcome
+        id: classify
+        timeout-minutes: 1
+        if: always()
+        continue-on-error: true
+        env:
+          EVIDENCE_OUTCOME: ${{ needs.heartbeat.outputs.evidence_outcome }}
+          EVIDENCE_REASON: ${{ needs.heartbeat.outputs.evidence_reason }}
+          EVIDENCE_OBSERVED_AT: ${{ needs.heartbeat.outputs.evidence_observed_at }}
+          STAGE_CHECKOUT: ${{ needs.heartbeat.outputs.checkout_outcome }}
+          STAGE_NODE: ${{ needs.heartbeat.outputs.node_outcome }}
+          STAGE_INSTALL: ${{ needs.heartbeat.outputs.install_outcome }}
+          STAGE_CONFIG: ${{ needs.heartbeat.outputs.config_outcome }}
+          STAGE_BROWSER: ${{ needs.heartbeat.outputs.browser_outcome }}
+          STAGE_IDENTITY: ${{ needs.heartbeat.outputs.identity_outcome }}
+          STAGE_PREFLIGHT: ${{ needs.heartbeat.outputs.preflight_outcome }}
+          STAGE_VENUE: ${{ needs.heartbeat.outputs.venue_outcome }}
+          STAGE_CANARY: ${{ needs.heartbeat.outputs.canary_outcome }}
+          STAGE_VERIFY: ${{ needs.heartbeat.outputs.verify_outcome }}
+          HEARTBEAT_ADMITTED: ${{ needs.heartbeat.outputs.admitted }}
+          NO_SUBMISSION: ${{ needs.heartbeat.outputs.no_submission }}
+          STAGE_CLEANUP: ${{ needs.heartbeat.outputs.cleanup_outcome }}
+          STAGE_SWEEP: ${{ needs.heartbeat.outputs.sweep_outcome }}
+          ARTIFACT_PREPARE_OUTCOME: ${{ needs.heartbeat.outputs.artifact_prepare_outcome }}
+          ARTIFACT_OUTCOME: ${{ needs.heartbeat.outputs.artifact_outcome }}
+          INCIDENT_OUTCOME: ${{ needs.incident.result }}
+        run: node scripts/production-heartbeat-outcome.mjs classify
+
+      - name: Fail closed on every required outcome
+        timeout-minutes: 1
+        env:
+          HEARTBEAT_JOB: ${{ needs.heartbeat.result }}
+          HEARTBEAT_OK: ${{ needs.heartbeat.outputs.heartbeat_ok }}
+          SUMMARIZE_OUTCOME: ${{ needs.heartbeat.outputs.summarize_outcome }}
+          ARTIFACT_PREPARE_OUTCOME: ${{ needs.heartbeat.outputs.artifact_prepare_outcome }}
+          ARTIFACT_OUTCOME: ${{ needs.heartbeat.outputs.artifact_outcome }}
+          INCIDENT_JOB: ${{ needs.incident.result }}
+        run: |
+          if [ "$HEARTBEAT_JOB" != success ] || [ "$HEARTBEAT_OK" != true ] || \
+             [ "$SUMMARIZE_OUTCOME" != success ] || \
+             [ "$ARTIFACT_PREPARE_OUTCOME" != success ] || \
+             [ "$ARTIFACT_OUTCOME" != success ] || [ "$INCIDENT_JOB" != success ]; then
+            echo "Production heartbeat failed: heartbeat_job=$HEARTBEAT_JOB heartbeat_ok=$HEARTBEAT_OK summarize=$SUMMARIZE_OUTCOME artifact_prepare=$ARTIFACT_PREPARE_OUTCOME artifact=$ARTIFACT_OUTCOME incident=$INCIDENT_JOB" >&2
+            exit 1
+          fi
+
+      - name: Send sanitized production heartbeat outcome
+        timeout-minutes: 1
+        if: always()
+        continue-on-error: true
+        env:
+          MONITOR_HEARTBEAT_SECRET: ${{ secrets.MONITOR_HEARTBEAT_SECRET }}
+          HEARTBEAT_ID: ${{ github.run_id }}:${{ github.run_attempt }}
+          HEARTBEAT_OUTCOME: ${{ steps.classify.outputs.outcome }}
+          HEARTBEAT_REASON_CODE: ${{ steps.classify.outputs.reason_code }}
+          HEARTBEAT_OBSERVED_AT: ${{ steps.classify.outputs.observed_at }}
+          EVIDENCE_OUTCOME: ${{ needs.heartbeat.outputs.evidence_outcome }}
+          EVIDENCE_REASON: ${{ needs.heartbeat.outputs.evidence_reason }}
+          EVIDENCE_OBSERVED_AT: ${{ needs.heartbeat.outputs.evidence_observed_at }}
+        run: |
+          if [ "${{ steps.checkout.outcome }}" = success ] && \
+             [ "${{ steps.classify.outcome }}" = success ] && \
+             [ -n "$HEARTBEAT_OUTCOME" ] && [ -n "$HEARTBEAT_REASON_CODE" ] && \
+             [ -n "$HEARTBEAT_OBSERVED_AT" ]; then
+            node scripts/production-heartbeat-outcome.mjs send
+            exit
+          fi
+          node --input-type=module <<'NODE'
+          const secret = process.env.MONITOR_HEARTBEAT_SECRET;
+          const heartbeatId = process.env.HEARTBEAT_ID;
+          if (!secret || !/^\d+:\d+$/.test(heartbeatId || '')) {
+            process.stderr.write('[production-heartbeat-outcome] operation_failed\n');
+            process.exit(1);
+          }
+          const canonicalTime = value => {
+            if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value || '')) return null;
+            const parsed = new Date(value);
+            return Number.isNaN(parsed.getTime()) || parsed.toISOString() !== value ? null : value;
+          };
+          const evidenceOutcome = process.env.EVIDENCE_OUTCOME;
+          const evidenceReason = process.env.EVIDENCE_REASON;
+          const evidenceTime = canonicalTime(process.env.EVIDENCE_OBSERVED_AT);
+          const authoritativeEvidence =
+            (evidenceOutcome === 'verified' && evidenceReason === 'issue_verified') ||
+            (evidenceOutcome === 'delivery_failed' &&
+              ['issue_absent', 'issue_duplicate', 'issue_contract_invalid'].includes(evidenceReason));
+          const report =
+            evidenceTime && authoritativeEvidence
+              ? {
+                  schemaVersion: 1,
+                  outcome: evidenceOutcome,
+                  reasonCode: evidenceReason,
+                  observedAt: evidenceTime,
+                }
+              : {
+                  schemaVersion: 1,
+                  outcome: 'inconclusive',
+                  reasonCode: 'setup_failed',
+                  observedAt: new Date().toISOString(),
+                };
+          const body = JSON.stringify(report);
+          const request = {
+            method: 'POST',
+            redirect: 'manual',
+            headers: {
+              Authorization: `Bearer ${secret}`,
+              'Content-Type': 'application/json',
+              'X-BugDrop-Heartbeat-Id': heartbeatId,
+            },
+            body,
+          };
+          const delays = [1_000, 2_000];
+          const sleep = delay => new Promise(resolve => setTimeout(resolve, delay));
+          const validEffect = effect =>
+            effect === 'recorded_only' ||
+            (report.outcome === 'verified' && effect === 'verified') ||
+            (report.outcome === 'delivery_failed' && effect === 'degraded');
+          const main = async () => {
+            let response;
+            let responseText;
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+              try {
+                response = await fetch('https://bugdrop.dev/api/monitor/heartbeat', {
+                  ...request,
+                  signal: AbortSignal.timeout(10_000),
+                });
+              } catch {
+                if (attempt === 2) throw new Error('heartbeat_receiver_network');
+                await sleep(delays[attempt]);
+                continue;
+              }
+              if ([500, 502, 503, 504].includes(response.status) && attempt < 2) {
+                await sleep(delays[attempt]);
+                continue;
+              }
+              if (
+                response.status !== 200 ||
+                response.headers.get('cache-control')?.toLowerCase() !== 'no-store'
+              ) break;
+              try {
+                responseText = await response.text();
+              } catch {
+                if (attempt === 2) throw new Error('heartbeat_receiver_network');
+                await sleep(delays[attempt]);
+                continue;
+              }
+              break;
+            }
+            if (response.status !== 200) throw new Error('heartbeat_receiver_http');
+            if (response.headers.get('cache-control')?.toLowerCase() !== 'no-store') {
+              throw new Error('heartbeat_receiver_cache_invalid');
+            }
+            let responseBody;
+            try {
+              responseBody = JSON.parse(responseText);
+            } catch {
+              throw new Error('heartbeat_receiver_response_invalid');
+            }
+            const keys = Object.keys(responseBody || {}).sort().join(',');
+            if (
+              keys !== 'accepted,duplicate,effect,observedAt,outcome,schemaVersion' ||
+              responseBody.schemaVersion !== 1 ||
+              responseBody.accepted !== true ||
+              typeof responseBody.duplicate !== 'boolean' ||
+              responseBody.outcome !== report.outcome ||
+              responseBody.observedAt !== report.observedAt ||
+              !validEffect(responseBody.effect)
+            ) {
+              throw new Error('heartbeat_receiver_response_invalid');
+            }
+          };
+          main().catch(() => {
+            process.stderr.write('[production-heartbeat-outcome] operation_failed\n');
+            process.exitCode = 1;
+          });
+          NODE

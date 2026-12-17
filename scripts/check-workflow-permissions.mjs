@@ -14,6 +14,7 @@ const expectedTopLevel = new Map([
   ['discord-release.yml', { contents: 'read' }],
   ['live-tests.yml', {}],
   ['production-heartbeat.yml', { contents: 'read' }],
+  ['vercel-heartbeat.yml', { contents: 'read' }],
   ['sync-docs.yml', {}],
 ]);
 
@@ -40,6 +41,7 @@ const allowedWrites = new Set([
   'deploy.yml:attest-release:attestations',
   'deploy.yml:attest-release:id-token',
   'production-heartbeat.yml:incident:issues',
+  'vercel-heartbeat.yml:incident:issues',
 ]);
 
 const failures = [];
