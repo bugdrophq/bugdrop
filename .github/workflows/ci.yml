@@ -111,6 +111,10 @@ jobs:
 
       - name: Run checks (lint, typecheck, knip, audit)
         if: steps.scope.outputs.full_ci != 'false'
+        env:
+          KNIP_EVENT: ${{ github.event_name }}
+          KNIP_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          KNIP_HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: make check
 
       - name: Check changed documentation and metadata formatting

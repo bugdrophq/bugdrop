@@ -64,3 +64,9 @@ assert.ok(
   checkSteps.find(step => step.id === 'scope').env.PR_HEAD_SHA.includes('merge_group.head_sha')
 );
 console.log('CI scope workflow gate checks passed (6,144 preview states)');
+const gate = checkSteps.find(step => step.run === 'make check');
+assert.deepEqual(gate.env, {
+  KNIP_EVENT: '${{ github.event_name }}',
+  KNIP_BASE: '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}',
+  KNIP_HEAD: '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}',
+});

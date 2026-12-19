@@ -97,6 +97,7 @@ typecheck:
 
 knip:
 	npx knip
+	npm run verify:unused
 	npm run test:knip
 
 check-actions-node24:
