@@ -62,6 +62,24 @@ against a pinned Widget revision. Update those pins through reviewed PRs when
 qualifying a new counterpart. Widget CI also exercises the previous supported
 SDK with presentation disabled for that older package.
 
+### Checking unused code
+
+Run `npm run knip` for the full project and `npm run knip:production` for
+runtime reachability. Both raw commands exit nonzero on findings. Use
+`npm run --silent knip:report -- production` (or `standard`) for JSON with
+the scanner version, processed count, reachable sources and individual findings.
+The reporter exits unsuccessfully on scan or coverage errors. Run
+`npm run test:knip` to exercise both graphs and the failure controls.
+
+The production profile includes the public Worker, both widget builds, package
+declarations and managed staging Worker manifests. The latter exercise runtime
+code including PostgreSQL, even though they are separate from the public service.
+Keep the explicit Worker and declaration entries marked with `!` for production
+even when standard Knip suggests removing them. Tools, local harness entry
+points and test consumers belong to standard analysis. Production still follows
+imports into shared local modules. Check the caller before removing an export
+that only tests import.
+
 ## Pull Request Guidelines
 
 - Work on a feature branch. If you lack push access, use a fork.
