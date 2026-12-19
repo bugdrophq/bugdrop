@@ -22,7 +22,7 @@ then open `/test/` with the QA flag omitted.
 
 ## Running Tests
 
-- Run `npm run validate` for lint, formatting, type checking, and Vitest.
+- Run `npm run validate` for lint, formatting, type checking, both Knip scans, and Vitest.
 - Run `make check` for changes to dependencies, CI, or release tooling.
 - Run `make test-e2e` for local Chromium tests. Playwright builds the widget
   and starts its own server on port 8787. Stop any manually started server
@@ -79,6 +79,22 @@ even when standard Knip suggests removing them. Tools, local harness entry
 points and test consumers belong to standard analysis. Production still follows
 imports into shared local modules. Check the caller before removing an export
 that only tests import.
+
+Run `git fetch origin main` before local validation. `npm run verify:unused`
+checks your current files against the merge base of HEAD and origin/main.
+It runs in `npm run validate` and `make check`. Standard findings block the
+change. Production findings block it when their path, category, parent or
+symbol is new, even if the total is unchanged. Resolving a finding removes
+its allowance once the fix reaches the base. No baseline file needs updating.
+
+PR CI compares the event head with its merge base. The queue checks the
+actual candidate against the queue base. Both cross-check JSON against the
+raw CLI. Keep the lockfile install current with `npm ci`. If the base uses
+a different lockfile, local verification needs its npm packages cached
+offline. Run `npm ci --ignore-scripts` in a separate checkout of the base
+to populate the cache. Missing history, incomplete reports, scanner version
+changes and edits to knip.json or the coverage reporter fail the comparison.
+Changes to analysis policy need a reviewed migration with before/after evidence.
 
 ## Pull Request Guidelines
 
