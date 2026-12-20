@@ -1,10 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { Env } from '../src/types';
 import {
   INSTALLATION_CLEANUP_AUDIT_KEY,
   INSTALLATION_CLEANUP_CHECKPOINT_KEY,
-  sweepInstallationRecords,
-} from '../src/lib/installation-retention';
+} from './support/worker/installation-contract';
+import { describe, expect, it, vi } from 'vitest';
+import type { Env } from '../src/types';
+import { sweepInstallationRecords } from '../src/lib/installation-retention';
 
 const baseEnv = {
   GITHUB_APP_ID: '123',

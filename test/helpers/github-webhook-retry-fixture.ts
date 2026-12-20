@@ -1,4 +1,8 @@
-import { build } from 'esbuild';
+import { build, type Plugin } from 'esbuild';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
 import { Log, LogLevel } from 'miniflare';
 import { createLocalMiniflare } from '../../scripts/local-miniflare.mjs';
 import { createHmac } from 'node:crypto';
@@ -28,10 +32,11 @@ export function acquisitionReceipt(id: number): string {
     .digest('hex');
 }
 
-// Only local transport/storage controls are injected. Every effect below calls deployed source.
-const fixtureSource = `
+// Both runs share the same local clock, transport, storage and failure controls.
+function fixtureSource(historical: boolean) {
+  return `
 import { Hono } from 'hono';
-import { createGitHubWebhook } from './src/routes/github-webhook';
+import ${historical ? '{ createGitHubWebhook }' : 'githubWebhook'} from './src/routes/github-webhook';
 import { FeedbackCounter } from './src/lib/feedback-counter';
 const OriginalDate = Date;
 let clock = null, fault = null, block = null, operations = [];
@@ -97,12 +102,12 @@ export class TestCounter extends FeedbackCounter {
   return super.fetch(request);
  }
 }
-const app = new Hono().route('/api', createGitHubWebhook({
- async confirmInstallationIsInactive() {
-  checks++;
-  return inactive || (inactiveAfter !== null && checks >= inactiveAfter);
- }
-}));
+async function confirmInstallationIsInactive() {
+ checks++;
+ return inactive || (inactiveAfter !== null && checks >= inactiveAfter);
+}
+${historical ? '' : 'globalThis.checkInactive = confirmInstallationIsInactive;'}
+const app = new Hono().route('/api', ${historical ? 'createGitHubWebhook({confirmInstallationIsInactive})' : 'githubWebhook'});
 export default { async fetch(request, env) {
  const url = new URL(request.url);
  if (url.pathname === '/__test/config') {
@@ -126,20 +131,85 @@ export default { async fetch(request, env) {
  }));
 }};
 `;
+}
 
-export async function retryFixture() {
+// Keep the current route's default mount. Substitute only its external installation lookup.
+const localLookup: Plugin = {
+  name: 'local-installation-lookup',
+  setup(builder) {
+    builder.onResolve({ filter: /installation-retention$/ }, args => {
+      if (args.importer === resolve('src/routes/github-webhook.ts'))
+        return { path: 'lookup', namespace: 'local' };
+    });
+    builder.onLoad({ filter: /^lookup$/, namespace: 'local' }, () => ({
+      resolveDir: process.cwd(),
+      contents: `
+        export * from './src/lib/installation-retention';
+        export const confirmGitHubInstallationIsInactive = (...args) => globalThis.checkInactive(...args);
+      `,
+    }));
+  },
+};
+
+async function bundleReceiver(historical: boolean) {
+  const archive = historical
+    ? mkdtempSync(join(realpathSync(tmpdir()), 'bugdrop-retry-'))
+    : undefined;
+  try {
+    if (archive) {
+      const tar = join(archive, 'source.tar');
+      execFileSync('git', ['archive', '--output', tar, sourceRevision, 'src']);
+      execFileSync('tar', ['-xf', tar, '-C', archive]);
+    }
+    const built = await build({
+      stdin: {
+        contents: fixtureSource(historical),
+        resolveDir: archive ?? process.cwd(),
+        loader: 'js',
+      },
+      nodePaths: [resolve('node_modules')],
+      plugins: historical ? [] : [localLookup],
+      bundle: true,
+      platform: 'browser',
+      format: 'esm',
+      write: false,
+      metafile: true,
+    });
+    if (archive) {
+      const inputs = Object.keys(built.metafile.inputs).filter(
+        file => file !== '<stdin>' && !file.includes('node_modules/')
+      );
+      const paths = inputs.map(file => {
+        const absolute = resolve(file);
+        if (!absolute.startsWith(archive + sep))
+          throw new Error('Historical receiver mixed with candidate source: ' + file);
+        const path = absolute.slice(archive.length + 1);
+        if (
+          !readFileSync(absolute).equals(execFileSync('git', ['show', sourceRevision + ':' + path]))
+        )
+          throw new Error('Historical receiver byte mismatch: ' + path);
+        return path;
+      });
+      for (const path of [
+        'src/routes/github-webhook.ts',
+        'src/lib/installation-retention.ts',
+        'src/lib/feedback-counter.ts',
+      ])
+        if (!paths.includes(path)) throw new Error('Missing pinned receiver dependency: ' + path);
+    }
+    return built.outputFiles[0].text;
+  } finally {
+    if (archive) rmSync(archive, { recursive: true, force: true });
+  }
+}
+
+export async function retryFixture(revision: 'historical' | 'current') {
   let releaseBarrier: (() => void) | undefined;
-  const built = await build({
-    stdin: { contents: fixtureSource, resolveDir: process.cwd(), loader: 'js' },
-    bundle: true,
-    platform: 'browser',
-    format: 'esm',
-    write: false,
-  });
+  const script = await bundleReceiver(revision === 'historical');
   const runtime = createLocalMiniflare({
     host: 'webhook-retry.bugdrop.localhost',
     modules: true,
-    script: built.outputFiles[0].text,
+    script,
     compatibilityDate: '2026-06-10',
     durableObjects: { FEEDBACK_COUNTER: { className: 'TestCounter', useSQLite: true } },
     kvNamespaces: ['INSTALLATION_ANALYTICS'],

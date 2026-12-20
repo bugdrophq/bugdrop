@@ -1,15 +1,17 @@
+import { installationRecordKey } from '../src/lib/installation-analytics';
+import {
+  INSTALLATION_CLEANUP_AUDIT_KEY,
+  INSTALLATION_CLEANUP_CHECKPOINT_KEY,
+  MAX_GITHUB_INSTALLATION_PAGES,
+  MAX_CONCURRENT_CLEANUP_OPERATIONS,
+} from './support/worker/installation-contract';
 import { describe, expect, it, vi } from 'vitest';
 import worker from '../src/index';
 import type { Env } from '../src/types';
 import {
-  INSTALLATION_CLEANUP_AUDIT_KEY,
-  INSTALLATION_CLEANUP_CHECKPOINT_KEY,
   INSTALLATION_SWEEP_PAGE_SIZE,
-  MAX_CONCURRENT_CLEANUP_OPERATIONS,
-  MAX_GITHUB_INSTALLATION_PAGES,
   confirmGitHubInstallationIsInactive,
-  deleteInstallationRecord,
-  installationRecordKey,
+  deleteInstallationData,
   sweepInstallationRecords,
 } from '../src/lib/installation-retention';
 
@@ -61,7 +63,9 @@ describe('installation cleanup boundaries', () => {
     expect(installationRecordKey(42)).toBe('installation:42');
     expect(() => installationRecordKey(0)).toThrow('Invalid installation ID');
     expect(() => installationRecordKey(1.5)).toThrow('Invalid installation ID');
-    await expect(deleteInstallationRecord(store, -1)).rejects.toThrow('Invalid installation ID');
+    await expect(
+      deleteInstallationData({ ...baseEnv, INSTALLATION_ANALYTICS: store }, -1)
+    ).rejects.toThrow('Invalid installation ID');
     expect(store.delete).not.toHaveBeenCalled();
   });
 

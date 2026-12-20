@@ -1,14 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { Env } from '../src/types';
-import {
-  INSTALLATION_RECONCILIATION_AUDIT_KEY,
-  MAX_SCHEDULED_GITHUB_REQUESTS,
-  reconcileInstallationRecords,
-} from '../src/lib/installation-reconciliation';
 import {
   MAX_GITHUB_INSTALLATION_PAGES,
-  listActiveGitHubInstallations,
-} from '../src/lib/github-installation-inventory';
+  INSTALLATION_RECONCILIATION_AUDIT_KEY,
+  MAX_SCHEDULED_GITHUB_REQUESTS,
+} from './support/worker/installation-contract';
+import { describe, expect, it, vi } from 'vitest';
+import type { Env } from '../src/types';
+import { reconcileInstallationRecords } from '../src/lib/installation-reconciliation';
+import { listActiveGitHubInstallations } from '../src/lib/github-installation-inventory';
 import type { NewInstallationRecord } from '../src/lib/installation-analytics';
 import { INSTALLATION_SWEEP_PAGE_SIZE } from '../src/lib/installation-retention';
 
@@ -74,6 +72,23 @@ function createStore(initial: Record<string, string> = {}): {
 }
 
 describe('active installation reconciliation', () => {
+  it('refuses to treat twenty full GitHub pages as a complete inventory', async () => {
+    let id = 0;
+    const fetchImpl = vi.fn(async () =>
+      Response.json(
+        Array.from({ length: 100 }, () => ({
+          id: ++id,
+          account: { login: 'acme', type: 'Organization', html_url: 'https://github.com/acme' },
+          created_at: '2026-08-28T12:00:00Z',
+        }))
+      )
+    );
+    await expect(
+      listActiveGitHubInstallations(baseEnv, { fetchImpl, createJwt: async () => 'app-jwt' })
+    ).rejects.toThrow('pagination exceeded the safety limit');
+    expect(fetchImpl).toHaveBeenCalledTimes(MAX_GITHUB_INSTALLATION_PAGES);
+  });
+
   it('normalizes only the approved minimal identity fields from GitHub', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       Response.json([

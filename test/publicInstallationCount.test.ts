@@ -1,8 +1,8 @@
+import { INSTALLATION_COUNT_KEY } from './support/worker/installation-contract';
 import { describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/types';
 import type { GitHubInstallationInventory } from '../src/lib/github-installation-inventory';
 import {
-  INSTALLATION_COUNT_KEY,
   getPublicInstallationCount,
   publishInstallationCount,
 } from '../src/lib/public-installation-count';

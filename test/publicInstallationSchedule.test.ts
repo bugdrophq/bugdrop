@@ -1,9 +1,7 @@
+import { INSTALLATION_COUNT_KEY } from './support/worker/installation-contract';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/types';
-import {
-  INSTALLATION_COUNT_CRON,
-  INSTALLATION_COUNT_KEY,
-} from '../src/lib/public-installation-count';
+import { INSTALLATION_COUNT_CRON } from '../src/lib/public-installation-count';
 const mocks = vi.hoisted(() => ({ list: vi.fn(), sweep: vi.fn(), reconcile: vi.fn() }));
 vi.mock('../src/lib/github-installation-inventory', () => ({
   listActiveGitHubInstallations: mocks.list,
