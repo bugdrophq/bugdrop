@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { changes, readReport, revisions } from './knip-gate.mjs';
+import { join, resolve, relative } from 'node:path';
+import { workerRoles, checkWorkerRoots, changes, readReport, revisions } from './knip-gate.mjs';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const { base, head } = revisions(process.env, git);
@@ -54,12 +55,35 @@ try {
   const reference = snapshot(base);
   const candidate = process.env.KNIP_EVENT === 'pull_request' ? snapshot(head) : current;
   console.log(`Unused gate: ${base} -> ${head} (${process.env.KNIP_EVENT ?? 'working tree'})`);
-  // A scope change needs a separate reviewed comparison migration.
-  for (const file of ['knip.json', 'scripts/knip-report.mjs']) {
+  const reporter = 'scripts/knip-report.mjs';
+  assert.ok(
+    read(reference, reporter) === read(candidate, reporter),
+    'Knip comparison policy changed: ' + reporter
+  );
+  const config = cwd => read(cwd, 'knip.json');
+  const migrating = config(reference) !== config(candidate);
+  if (migrating) {
+    // Only the reviewed scaffold entry change may cross this comparison boundary.
+    const hash = cwd => createHash('sha256').update(config(cwd)).digest('hex');
     assert.ok(
-      read(reference, file) === read(candidate, file),
-      `Knip comparison policy changed: ${file}`
+      hash(reference) === '23ee0b76559406363759a21bf4b6235878bb1421167a6e80c1591d109e847b49' &&
+        hash(candidate) === '63535110138da671478f14f193bbd526486b4e3c7890acf3dcdf64f0d070318a',
+      'Knip comparison policy changed: knip.json'
     );
+    for (const dir of ['src', 'managed']) {
+      const tree = cwd =>
+        readdirSync(join(cwd, dir), { recursive: true, withFileTypes: true })
+          .filter(entry => !entry.isDirectory())
+          .map(entry => relative(cwd, join(entry.parentPath, entry.name)))
+          .sort();
+      const files = tree(reference);
+      assert.deepEqual(tree(candidate), files);
+      for (const file of files)
+        assert.ok(
+          readFileSync(join(reference, file)).equals(readFileSync(join(candidate, file))),
+          'Unexpected change during Knip migration: ' + file
+        );
+    }
   }
   assert.ok(
     !('knip' in JSON.parse(read(candidate, 'package.json'))),
@@ -68,6 +92,7 @@ try {
   const standard = scan(candidate, 'standard');
   const previous = scan(reference, 'production');
   const production = scan(candidate, 'production');
+  checkWorkerRoots(file => read(candidate, file), standard, production);
   assert.equal(standard.version, production.version);
   assert.equal(
     production.version,
@@ -75,6 +100,13 @@ try {
     'Knip version changed. Requalify the comparison.'
   );
   const { added, resolved } = changes(previous.findings, production.findings);
+  if (migrating) {
+    assert.deepEqual(production.sources, previous.sources);
+    assert.deepEqual(
+      resolved.map(({ kind, path, symbol }) => [kind, path, symbol]).sort(),
+      workerRoles.map(role => ['exports', `src/managed/${role}.ts`, 'default']).sort()
+    );
+  }
   console.log(
     `Production findings: ${added.length} new, ${resolved.length} resolved, ${production.findings.length} remaining`
   );
