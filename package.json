@@ -49,7 +49,7 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "benchmark:screenshot": "npx playwright test --config benchmarks/playwright.config.ts",
-    "typecheck": "tsc --noEmit && tsc --project tsconfig.widget.json --noEmit",
+    "typecheck": "tsc --noEmit && tsc --project tsconfig.widget.json --noEmit && tsc -p tsconfig.worker-tests.json",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",
     "knip": "knip",

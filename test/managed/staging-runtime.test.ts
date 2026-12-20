@@ -1,8 +1,9 @@
+import { derive } from '../support/worker/managed-protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { randomBytes, webcrypto } from 'node:crypto';
 import { start } from '../../managed/staging/test-adapter.mjs';
-import { derive, bearer, hmac, digest, utf8 } from '../../src/managed/local/protocol';
-import { verify } from '../../src/managed/local/capability';
+import { bearer, hmac, digest, utf8 } from '../../src/managed/local/protocol';
+import { verifySubmission } from '../../src/managed/local/capability';
 import credential from '../protocol/v1/fixtures/api-key-credential.v1.json';
 let service: Awaited<ReturnType<typeof start>>;
 let projection: Record<string, unknown>;
@@ -138,7 +139,10 @@ describe('actual staging Workers with provider-shaped ephemeral secrets', { conc
     expect(reader.signingKeys[0]).not.toHaveProperty('privateKey');
     expect(reader.pepper).toBe('');
     expect(issuer.receiptKey).toBe('');
-    await expect(verify(capability.token, { ...issuer, realm: undefined })).rejects.toThrow();
+    const verify = (authority: typeof issuer) =>
+      verifySubmission(capability.token, projection.origin, binding, Buffer.from(input.body,'base64url'), authority);
+    await expect(verify(issuer)).resolves.toMatchObject(binding);
+    await expect(verify({ ...issuer, realm: undefined })).rejects.toThrow();
   });
   it('rejects a body that completes after the authorization window expires', async () => {
     expect(

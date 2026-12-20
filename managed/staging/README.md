@@ -135,9 +135,10 @@ Successful projection writes return exactly:
 request bytes, including whitespace; it is not a digest of reserialized JSON.
 `X-BugDrop-Control-Receipt-Signature` is canonical base64url HMAC-SHA256 using the
 publisher control key over UTF-8 `bugdrop:staging:control-receipt:v1\n` followed by
-exact response bytes. The `\n` denotes one newline byte. `verifyReceipt` in
-`src/managed/staging/control-receipt.ts` verifies status, bounded body, signature,
-exact schema and every expected selector; a generic HTTP 200/403 is never proof.
+exact response bytes. The `\n` denotes one newline byte. The publisher must verify status,
+bounded body, signature, exact schema and every expected selector. A generic
+HTTP 200 or 403 is never proof. The conformance tests use `verifyReceipt` in
+`test/support/worker/control-receipt.ts` to check the contract.
 
 An exact-byte retry at the latest sequence returns the same receipt without any
 write or timestamp refresh, even if its original observation has expired. Altered

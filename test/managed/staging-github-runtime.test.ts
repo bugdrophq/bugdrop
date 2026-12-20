@@ -1,7 +1,8 @@
+import { derive } from '../support/worker/managed-protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { randomBytes, webcrypto, createHmac } from 'node:crypto';
 import { start } from '../../managed/staging/test-adapter.mjs';
-import { derive, bearer, hmac, digest, utf8 } from '../../src/managed/local/protocol';
+import { bearer, hmac, digest, utf8 } from '../../src/managed/local/protocol';
 import credential from '../protocol/v1/fixtures/api-key-credential.v1.json';
 import { config, installation, privateKey, report, tokenResponse } from './github-staging-fixtures';
 let service: Awaited<ReturnType<typeof start>>;

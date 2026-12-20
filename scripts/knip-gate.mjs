@@ -71,7 +71,7 @@ export function revisions(env, git) {
   return { base, head };
 }
 
-export const workerRoles = ['ingress', 'delivery', 'consumer'];
+const workerRoles = ['ingress', 'delivery', 'consumer'];
 
 export function checkWorkerRoots(read, ...reports) {
   const { entry } = JSON.parse(read('knip.json'));

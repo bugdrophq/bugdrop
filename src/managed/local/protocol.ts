@@ -94,14 +94,6 @@ export function bearer(value: string | null): { keyId: string; authSecret: Uint8
   bytes(match[1], 16);
   return { keyId: match[1], authSecret: bytes(match[2], 32) };
 }
-export async function derive(apiKey: string): Promise<{ keyId: string; authorization: string }> {
-  const match = /^bd_api_v1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(apiKey);
-  if (!match || match[0] !== apiKey) return reject();
-  bytes(match[1], 16);
-  bytes(match[2], 32);
-  const secret = await hmac(match[2], utf8(`bugdrop:auth:v1\0${match[1]}`));
-  return { keyId: match[1], authorization: `Bearer bd_auth_v1.${match[1]}.${secret}` };
-}
 export function exchange(headers: Headers, value: unknown, configuredOrigin: string): Binding {
   if (
     headers.get('Content-Type') !== 'application/json' ||

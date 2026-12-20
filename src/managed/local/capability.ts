@@ -69,7 +69,7 @@ export async function issue(bound: Binding, a: Authority) {
     expiresAt: new Date(exp * 1000).toISOString(),
   };
 }
-export async function verify(token: unknown, a: Authority): Promise<Claims> {
+async function verify(token: unknown, a: Authority): Promise<Claims> {
   active(a);
   if (typeof token !== 'string' || token.length > 8192) return reject();
   const segments = token.split('.');
@@ -132,28 +132,4 @@ export async function verifySubmission(
   )
     reject();
   return claims;
-}
-// Envelope conformance only; ingress signed-token expiry above deliberately has no clock-skew grace.
-export function validEnvelope(value: unknown, now: number): boolean {
-  try {
-    const r = record(value);
-    keys(r, ['schemaVersion', 'token', 'expiresAt']);
-    if (
-      r.schemaVersion !== 1 ||
-      typeof r.token !== 'string' ||
-      !r.token ||
-      typeof r.expiresAt !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(r.expiresAt)
-    )
-      return false;
-    const expiry = Date.parse(r.expiresAt);
-    return (
-      Number.isFinite(expiry) &&
-      new Date(expiry).toISOString() === r.expiresAt &&
-      expiry > now - 30_000 &&
-      expiry <= now + 330_000
-    );
-  } catch {
-    return false;
-  }
 }

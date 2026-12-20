@@ -1,3 +1,4 @@
+import { derive, validEnvelope } from '../support/worker/managed-protocol';
 import { describe, expect, it } from 'vitest';
 import credential from '../protocol/v1/fixtures/api-key-credential.v1.json';
 import origins from '../protocol/v1/fixtures/origin.v1.json';
@@ -9,14 +10,13 @@ import {
   bearer,
   binding,
   bytes,
-  derive,
   digest,
   hmac,
   origin,
   utf8,
 } from '../../src/managed/local/protocol';
 import { authenticate, type Authority } from '../../src/managed/local/authority';
-import { issue, validEnvelope, verify, verifySubmission } from '../../src/managed/local/capability';
+import { issue, verifySubmission } from '../../src/managed/local/capability';
 
 async function authority(): Promise<Authority> {
   const key = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
@@ -116,6 +116,9 @@ describe('actual local service consumes merged SDK V1 vectors', () => {
   it('rejects signature tampering, algorithm/key confusion, foreign scope and expired keys', async () => {
     const a = await authority();
     const c = await issue(bound.bound, a);
+    const verify = (token: string, authority: Authority) =>
+      verifySubmission(token, a.projection.origin, bound.bound, utf8(bound.requestBody), authority);
+    await expect(verify(c.token, a)).resolves.toMatchObject(bound.bound);
     const parts = c.token.split('.');
     for (const header of [
       { alg: 'none', kid: 'fixture-kid' },
