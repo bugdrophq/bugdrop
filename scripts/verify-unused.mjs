@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { isolatedGitEnvironment } from './isolated-git.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +14,8 @@ import {
   candidateRevision,
 } from './knip-gate.mjs';
 
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+const env = isolatedGitEnvironment();
+const git = (...args) => execFileSync('git', args, { env, encoding: 'utf8' }).trim();
 const head = candidateRevision(process.env, git);
 const current = process.cwd();
 const temp = process.env.KNIP_EVENT ? mkdtempSync(join(tmpdir(), 'bugdrop-unused-')) : undefined;
@@ -30,6 +32,7 @@ function snapshot() {
     // A PR head may have a different lock from the integration checkout.
     execFileSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], {
       cwd,
+      env,
       stdio: 'inherit',
     });
   }
@@ -38,7 +41,7 @@ function snapshot() {
 
 function scan(cwd, profile, locked) {
   const run = args =>
-    spawnSync(process.execPath, args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    spawnSync(process.execPath, args, { cwd, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   const result = run(['scripts/knip-report.mjs', profile]);
   assert.equal(result.status, 0, result.stderr || 'Knip coverage scan failed');
   const raw = run([

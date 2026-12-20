@@ -13,9 +13,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { isolatedGitEnvironment } from '../scripts/isolated-git.mjs';
 
 const fixtureEnv = {
-  ...process.env,
+  ...isolatedGitEnvironment(),
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_CONFIG_COUNT: '0',

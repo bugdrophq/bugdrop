@@ -1,15 +1,36 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  cpSync,
+  lstatSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { isolatedGitEnvironment } from '../scripts/isolated-git.mjs';
+
+test('temporary Git commands cannot inherit another checkout or index', () => {
+  const parent = {
+    GIT_DIR: 'repo',
+    GIT_COMMON_DIR: 'config',
+    GIT_WORK_TREE: 'checkout',
+    GIT_INDEX_FILE: 'index',
+    PATH: 'tools',
+  };
+  assert.deepEqual(isolatedGitEnvironment(parent), { PATH: 'tools' });
+  assert.equal(parent.GIT_INDEX_FILE, 'index');
+});
 
 test('a test-only export fails even on the base and with local hooks absent', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'knip-strict-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const env = {
-    ...process.env,
+    ...isolatedGitEnvironment(),
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_CONFIG_COUNT: '0',
@@ -19,10 +40,12 @@ test('a test-only export fails even on the base and with local hooks absent', t 
     KNIP_HEAD: undefined,
   };
   const git = (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim();
-  for (const path of execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
+  for (const path of execFileSync('git', ['ls-files', '-z'], { env, encoding: 'utf8' })
     .split('\0')
-    .filter(Boolean))
-    cpSync(path, join(cwd, path));
+    .filter(Boolean)) {
+    // An unstaged deletion is still in the index. Copy only files present on disk.
+    if (lstatSync(path, { throwIfNoEntry: false })?.isFile()) cpSync(path, join(cwd, path));
+  }
   git('init', '-q', '-b', 'main');
   git('config', 'user.name', 'Knip test');
   git('config', 'user.email', 'knip@example.test');
