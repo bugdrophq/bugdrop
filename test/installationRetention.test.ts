@@ -1,17 +1,24 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { Env } from '../src/types';
 import {
   INSTALLATION_CLEANUP_AUDIT_KEY,
   INSTALLATION_CLEANUP_CHECKPOINT_KEY,
+} from './support/worker/installation-contract';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Env } from '../src/types';
+import {
   deleteInstallationData,
-  listActiveGitHubInstallationIds,
   sweepInstallationRecords,
   verifyGitHubWebhookSignature,
 } from '../src/lib/installation-retention';
-import { createGitHubWebhook } from '../src/routes/github-webhook';
+import { listActiveGitHubInstallations } from '../src/lib/github-installation-inventory';
+import githubWebhook from '../src/routes/github-webhook';
 
-const githubWebhook = createGitHubWebhook({
-  confirmInstallationIsInactive: vi.fn().mockResolvedValue(false),
+const inactive = vi.hoisted(() => vi.fn().mockResolvedValue(false));
+vi.mock('../src/lib/installation-retention', async importOriginal => ({
+  ...(await importOriginal<typeof import('../src/lib/installation-retention')>()),
+  confirmGitHubInstallationIsInactive: inactive,
+}));
+beforeEach(() => {
+  inactive.mockReset().mockResolvedValue(false);
 });
 
 function createCounterNamespace(
@@ -387,9 +394,7 @@ describe('installation retention safeguards', () => {
 
   it('does not recreate an identity record from a delayed created event after uninstall', async () => {
     const store = createStore();
-    const delayedWebhook = createGitHubWebhook({
-      confirmInstallationIsInactive: vi.fn().mockResolvedValue(true),
-    });
+    inactive.mockResolvedValue(true);
     const body = JSON.stringify({
       action: 'created',
       installation: {
@@ -402,7 +407,7 @@ describe('installation retention safeguards', () => {
         created_at: '2026-08-28T12:00:00Z',
       },
     });
-    const response = await delayedWebhook.fetch(
+    const response = await githubWebhook.fetch(
       new Request('https://bugdrop.example/github/webhook', {
         method: 'POST',
         headers: {
@@ -421,11 +426,7 @@ describe('installation retention safeguards', () => {
 
   it('removes a created record when uninstall happens during creation', async () => {
     const store = createStore();
-    const confirmInstallationIsInactive = vi
-      .fn()
-      .mockResolvedValueOnce(false)
-      .mockResolvedValueOnce(true);
-    const racingWebhook = createGitHubWebhook({ confirmInstallationIsInactive });
+    inactive.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     const body = JSON.stringify({
       action: 'created',
       installation: {
@@ -438,7 +439,7 @@ describe('installation retention safeguards', () => {
         created_at: '2026-08-28T12:00:00Z',
       },
     });
-    const response = await racingWebhook.fetch(
+    const response = await githubWebhook.fetch(
       new Request('https://bugdrop.example/github/webhook', {
         method: 'POST',
         headers: {
@@ -452,7 +453,7 @@ describe('installation retention safeguards', () => {
     );
 
     expect(response.status).toBe(202);
-    expect(confirmInstallationIsInactive).toHaveBeenCalledTimes(2);
+    expect(inactive).toHaveBeenCalledTimes(2);
     expect(store.put).toHaveBeenCalledOnce();
     expect(store.delete).toHaveBeenNthCalledWith(1, 'installation-usage:42');
     expect(store.delete).toHaveBeenNthCalledWith(2, 'installation:42');
@@ -474,14 +475,14 @@ describe('installation retention safeguards', () => {
       .mockResolvedValueOnce(Response.json(firstPage))
       .mockResolvedValueOnce(Response.json([installation(101)]));
 
-    const ids = await listActiveGitHubInstallationIds(baseEnv, {
+    const { installationIds: ids } = await listActiveGitHubInstallations(baseEnv, {
       fetchImpl,
       createJwt: vi.fn().mockResolvedValue('app-jwt'),
     });
 
-    expect(ids.size).toBe(101);
-    expect(ids.has(1)).toBe(true);
-    expect(ids.has(101)).toBe(true);
+    expect(ids).toHaveLength(101);
+    expect(ids).toContain(1);
+    expect(ids).toContain(101);
     expect(fetchImpl).toHaveBeenNthCalledWith(
       2,
       'https://api.github.com/app/installations?per_page=100&page=2',

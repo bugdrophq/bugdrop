@@ -4,7 +4,11 @@ import {
   acquisitionDayExpiresAt,
 } from '../src/lib/installation-acquisition';
 import { FeedbackCounter } from '../src/lib/feedback-counter';
-import { createGitHubWebhook } from '../src/routes/github-webhook';
+vi.mock('../src/lib/installation-retention', async importOriginal => ({
+  ...(await importOriginal<typeof import('../src/lib/installation-retention')>()),
+  confirmGitHubInstallationIsInactive: async () => true,
+}));
+import app from '../src/routes/github-webhook';
 import type { Env } from '../src/types';
 
 const start = '2026-10-09T00:00:00.000Z';
@@ -180,7 +184,6 @@ describe('installation acquisition', () => {
 
   it('counts a signed created delivery once even if already uninstalled, and ignores deletion', async () => {
     const f = fixture();
-    const app = createGitHubWebhook({ confirmInstallationIsInactive: async () => true });
     f.env.FEEDBACK_COUNTER = {
       idFromName: vi.fn(),
       get: () => ({ fetch: f.fetch }),

@@ -18,7 +18,7 @@ interface GitHubWebhookDependencies {
   confirmInstallationIsInactive?: (env: Env, installationId: number) => Promise<boolean>;
 }
 
-export function createGitHubWebhook(dependencies: GitHubWebhookDependencies = {}) {
+function createGitHubWebhook(dependencies: GitHubWebhookDependencies = {}) {
   const githubWebhook = new Hono<{ Bindings: Env }>();
   const confirmInstallationIsInactive =
     dependencies.confirmInstallationIsInactive ?? confirmGitHubInstallationIsInactive;

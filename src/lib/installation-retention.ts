@@ -21,12 +21,11 @@ import type { Env } from '../types';
 
 export type { InstallationCleanupAudit } from './installation-cleanup-state';
 
-export { MAX_GITHUB_INSTALLATION_PAGES } from './github-installation-inventory';
 export const INSTALLATION_SWEEP_PAGE_SIZE = 25;
-export const MAX_CONCURRENT_CLEANUP_OPERATIONS = 6;
+const MAX_CONCURRENT_CLEANUP_OPERATIONS = 6;
 
-export const INSTALLATION_CLEANUP_AUDIT_KEY = 'operations:installation-cleanup:last-success';
-export const INSTALLATION_CLEANUP_CHECKPOINT_KEY = 'operations:installation-cleanup:checkpoint';
+const INSTALLATION_CLEANUP_AUDIT_KEY = 'operations:installation-cleanup:last-success';
+const INSTALLATION_CLEANUP_CHECKPOINT_KEY = 'operations:installation-cleanup:checkpoint';
 
 interface GitHubListOptions {
   fetchImpl?: typeof fetch;
@@ -39,12 +38,7 @@ interface InstallationSweepOptions {
   confirmInstallationIsInactive?: (env: Env, installationId: number) => Promise<boolean>;
 }
 
-export { installationRecordKey } from './installation-analytics';
-
-export async function deleteInstallationRecord(
-  store: KVNamespace,
-  installationId: number
-): Promise<void> {
+async function deleteInstallationRecord(store: KVNamespace, installationId: number): Promise<void> {
   await store.delete(installationRecordKey(installationId));
 }
 
@@ -86,7 +80,7 @@ export async function verifyGitHubWebhookSignature(
   return crypto.subtle.verify('HMAC', key, supplied, new TextEncoder().encode(body));
 }
 
-export async function listActiveGitHubInstallationIds(
+async function listActiveGitHubInstallationIds(
   env: Env,
   options: GitHubListOptions = {}
 ): Promise<Set<number>> {

@@ -2,7 +2,7 @@ import type { Env } from '../types';
 import type { GitHubInstallationInventory } from './github-installation-inventory';
 
 export const INSTALLATION_COUNT_CRON = '7 * * * *';
-export const INSTALLATION_COUNT_KEY = 'public:github-app-installations:v1';
+const INSTALLATION_COUNT_KEY = 'public:github-app-installations:v1';
 
 interface PublicInstallationCount {
   schemaVersion: 1;

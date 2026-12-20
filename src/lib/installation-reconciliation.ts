@@ -13,9 +13,8 @@ import type { Env } from '../types';
 const STORED_RECORD_PAGE_SIZE = 1000;
 const MAX_STORED_RECORD_PAGES = 20;
 const INSTALLATION_RECONCILIATION_BATCH_SIZE = 25;
-export const MAX_SCHEDULED_GITHUB_REQUESTS = 50;
-export const INSTALLATION_RECONCILIATION_AUDIT_KEY =
-  'operations:installation-reconciliation:last-success';
+const MAX_SCHEDULED_GITHUB_REQUESTS = 50;
+const INSTALLATION_RECONCILIATION_AUDIT_KEY = 'operations:installation-reconciliation:last-success';
 
 type ReconciliationMode = 'dry-run' | 'apply';
 

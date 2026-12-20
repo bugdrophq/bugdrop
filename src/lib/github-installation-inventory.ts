@@ -9,7 +9,7 @@ import {
 import type { Env } from '../types';
 
 const GITHUB_PAGE_SIZE = 100;
-export const MAX_GITHUB_INSTALLATION_PAGES = 20;
+const MAX_GITHUB_INSTALLATION_PAGES = 20;
 
 interface GitHubListOptions {
   fetchImpl?: typeof fetch;

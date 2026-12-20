@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 24,
+  "description": "Limit installation and webhook exports without changing request handling, retry semantics or persisted keys. Sorted path + NUL + bytes + NUL.",
+  "fileCount": 161,
+  "sha256": "994636573afe9c6a6d47ddb80f6b394282096a091ccd4c5150a657de6faabfeb",
+  "approvedDelta": {
+    "previousBaseline": "current-public-baseline.v23.json",
+    "previousSha256": "0a0763eddd86e7c40bea4f10ff0444703b8fe3bcc14941f5afe634c2f9c06d93",
+    "baseCommit": "364c5b1aa357f91b85992cf635faf5026791bece",
+    "changedPublicSources": [
+      "src/lib/github-installation-inventory.ts",
+      "src/lib/installation-reconciliation.ts",
+      "src/lib/installation-retention.ts",
+      "src/lib/public-installation-count.ts",
+      "src/routes/github-webhook.ts"
+    ],
+    "reason": "Limit installation and webhook exports without changing request handling, retry semantics or persisted keys."
+  }
+}

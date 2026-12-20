@@ -4,7 +4,7 @@ import type { Env } from '../src/types';
 const { jwt } = vi.hoisted(() => ({ jwt: vi.fn(async () => 'synthetic-app-jwt') }));
 vi.mock('../src/lib/jwt', () => ({ generateGitHubAppJWT: jwt }));
 import { getInstallationAccess } from '../src/lib/github';
-import { createGitHubWebhook } from '../src/routes/github-webhook';
+import hook from '../src/routes/github-webhook';
 
 const env = {
   GITHUB_APP_ID: '2508027',
@@ -77,7 +77,6 @@ describe('production webhook secret overlap', () => {
   const previous = 'previous-webhook-secret-abcdefghijklmnopqrstuvwxyz';
   const next = 'next-webhook-secret-abcdefghijklmnopqrstuvwxyz';
   const body = '{"zen":"synthetic webhook rotation proof"}';
-  const hook = createGitHubWebhook();
   const request = (secret: string) =>
     new Request('https://bugdrop.dev/github/webhook', {
       method: 'POST',
