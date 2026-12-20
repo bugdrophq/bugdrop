@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changes, readReport, revisions } from '../scripts/knip-gate.mjs';
+import { checkWorkerRoots, changes, readReport, revisions } from '../scripts/knip-gate.mjs';
 
 const item = { kind: 'exports', path: 'src/x.ts', symbol: 'x', parent: 'X' };
 
@@ -73,4 +73,37 @@ test('use PR merge base and queue base, reject absent or mismatched event histor
       throw new Error('missing history');
     })
   );
+});
+
+test('each managed manifest must have its own marked and reachable target', () => {
+  const files = new Map();
+  const sources = ['ingress', 'delivery', 'consumer'].map(role => {
+    const path = `src/managed/${role}.ts`;
+    files.set(`managed/${role}.json`, JSON.stringify({ main: '../' + path }));
+    return path;
+  });
+  files.set('knip.json', JSON.stringify({ entry: sources.map(path => path + '!') }));
+  const read = file => files.get(file);
+  checkWorkerRoots(read, { sources }, { sources });
+  for (const [i, role] of ['ingress', 'delivery', 'consumer'].entries()) {
+    const file = `managed/${role}.json`;
+    const replace = (key, value) => name => (name === key ? value : read(name));
+    assert.throws(() => checkWorkerRoots(replace(file, undefined), { sources }));
+    assert.throws(
+      () => checkWorkerRoots(replace(file, '{"main":"../src/index.ts"}'), { sources }),
+      /target/
+    );
+    assert.throws(
+      () =>
+        checkWorkerRoots(
+          replace('knip.json', read('knip.json').replace(sources[i] + '!', sources[i])),
+          { sources }
+        ),
+      /entry/
+    );
+    assert.throws(
+      () => checkWorkerRoots(read, { sources }, { sources: sources.filter(p => p !== sources[i]) }),
+      /coverage/
+    );
+  }
 });

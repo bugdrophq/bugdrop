@@ -79,3 +79,14 @@ test('test consumers cannot mask unused runtime exports or missing roots', t => 
   put('knip.json', JSON.stringify({ entry: [], project: [] }));
   assert.match(report('production', root, 1), /coverage/);
 });
+
+test('managed Worker defaults belong to manifest roots in both graphs', () => {
+  for (const profile of ['standard', 'production']) {
+    const scan = report(profile);
+    for (const role of ['ingress', 'delivery', 'consumer']) {
+      const path = `src/managed/${role}.ts`;
+      assert.ok(scan.sources.includes(path));
+      assert.ok(!scan.findings.some(f => f.path === path && f.symbol === 'default'), path);
+    }
+  }
+});

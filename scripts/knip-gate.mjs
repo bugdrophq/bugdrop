@@ -70,3 +70,18 @@ export function revisions(env, git) {
   assert.equal(git('merge-base', base, head), base, 'Queue base must be an ancestor');
   return { base, head };
 }
+
+export const workerRoles = ['ingress', 'delivery', 'consumer'];
+
+export function checkWorkerRoots(read, ...reports) {
+  const { entry } = JSON.parse(read('knip.json'));
+  for (const role of workerRoles) {
+    const path = `src/managed/${role}.ts`;
+    const manifest = JSON.parse(read(`managed/${role}.json`));
+    assert.equal(manifest.main, '../' + path, `Unexpected Worker target for ${role}`);
+    assert.ok(entry.includes(path + '!'), `Missing production entry for ${path}`);
+    for (const report of reports) {
+      assert.ok(report.sources.includes(path), `Missing Worker coverage for ${path}`);
+    }
+  }
+}
