@@ -1,6 +1,6 @@
 import { hex, type Catalog } from './protocol';
 
-// In-process only. The host owns the storage, authority and shared alarm.
+// In-process only. The existing authority host owns the revocation table and shared alarm.
 export { Admission } from './admission';
 export type { AdmissionInput, AdmissionResult, Signer } from './admission';
 export { AdmissionStore } from './admission-store';

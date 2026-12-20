@@ -124,9 +124,11 @@ Run `npm run build:managed:v2` to build the private Node-compatible ESM
 library in `dist/private/managed-v2/`. The outcomes entry supports current
 selection, peer envelope signing, scoped receipt handling and pending outcome
 consumption. The admission entry supports catalog digests, admission,
-verification, pending work and the shared storage alarm. Keep both ESM entries
-with their shared chunks. Each has a production Knip root. The build installs no
-route, peer, credentials or database connection. Keep this library outside
+verification, pending work and the shared storage alarm. It requires the
+existing authority host's storage schema, including its `revocation` table.
+Keep both ESM entries with their shared chunks. Each has a production Knip root.
+The build installs no route, peer, credentials or database connection.
+Keep this library outside
 the public Worker, widget and npm package. Run the opt-in tests with
 `npx vitest run test/managed/opt-in`.
 
