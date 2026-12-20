@@ -62,9 +62,16 @@ export async function start({ fixtures }) {
   let closed = false;
   const held = new Set();
   try {
-    for (const role of ['ingress', 'delivery', 'protocol', 'uninstall']) {
+    const entries = {
+      ingress: 'src/managed/local/ingress.ts',
+      delivery: 'src/managed/local/delivery.ts',
+      protocol: 'src/managed/local/protocol.ts',
+      uninstall: 'src/managed/local/uninstall.ts',
+      fixtures: 'test/support/worker/managed-protocol.ts',
+    };
+    for (const [role, source] of Object.entries(entries)) {
       await build({
-        entryPoints: [join(root, 'src/managed/local', `${role}.ts`)],
+        entryPoints: [join(root, source)],
         outfile: join(directory, `${role}.mjs`),
         bundle: true,
         format: 'esm',
@@ -79,7 +86,8 @@ export async function start({ fixtures }) {
     );
     const webhookSecret = randomBytes(32).toString('base64url');
     const credential = fixtures['api-key-credential.v1.json'];
-    const derived = await protocol.derive(credential.apiKey);
+    const { derive } = await import(pathToFileURL(join(directory, 'fixtures.mjs')).href);
+    const derived = await derive(credential.apiKey);
     const pepper = randomBytes(32).toString('base64url');
     const receiptKey = randomBytes(32).toString('base64url');
     const verifier = await protocol.hmac(pepper, protocol.bearer(derived.authorization).authSecret);
