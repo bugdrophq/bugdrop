@@ -8,7 +8,7 @@ export interface BugDropPrefill {
 type BugDropPrefillProvider = () => BugDropPrefill | null | undefined;
 export const PREFILL_NAME_LIMIT = 100;
 export const PREFILL_EMAIL_LIMIT = 254;
-export const PREFILL_TEMPLATE_LIMIT = 4000;
+const PREFILL_TEMPLATE_LIMIT = 4000;
 
 type ProviderWindow = Window & Record<string, unknown>;
 const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u206f]/u;

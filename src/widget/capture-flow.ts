@@ -169,8 +169,6 @@ async function captureAutomaticScreenshot(
   };
 }
 
-export { shouldRememberComplexScreenshotSkip } from './capture-flow-result';
-
 async function captureChosenScreenshot(
   root: HTMLElement,
   config: CaptureFlowConfig,

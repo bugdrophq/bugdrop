@@ -4,7 +4,7 @@ import { normalizeFlowDefinition, type FlowDefinition } from '../flows/definitio
 import type { FlowConfig } from '../flows/public-types';
 import { validateAndFreezeFlowConfig } from '../flows/validate-config';
 
-export const DEFAULT_DEFINITION_ID = 'bugdrop-default@1' as const;
+const DEFAULT_DEFINITION_ID = 'bugdrop-default@1' as const;
 
 type DefaultWelcomePolicy = 'once' | 'always' | 'never';
 type DefaultScreenshotMode = 'optional' | 'auto' | 'required';

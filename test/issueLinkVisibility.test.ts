@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { shouldRenderIssueLink } from '../src/widget/ui';
+import { showSuccessModal } from '../src/widget/ui';
 
-describe('shouldRenderIssueLink', () => {
+describe('success modal issue link', () => {
   it.each([
     [
       'private repo with default visibility',
@@ -43,7 +43,14 @@ describe('shouldRenderIssueLink', () => {
     ['always visibility with sentinel hash URL', '#', false, 'always', false],
     ['always visibility with sentinel none URL', 'none', false, 'always', false],
     ['always visibility with unsafe URL', 'javascript:alert(1)', false, 'always', false],
-  ] as const)('%s', (_label, issueUrl, isPublic, issueLinkVisibility, expected) => {
-    expect(shouldRenderIssueLink(issueUrl, isPublic, issueLinkVisibility)).toBe(expected);
+  ] as const)('%s', async (_label, issueUrl, isPublic, issueLinkVisibility, expected) => {
+    const container = document.createElement('div');
+    const closed = showSuccessModal(container, 1, issueUrl, isPublic, issueLinkVisibility);
+    const links = container.querySelectorAll<HTMLAnchorElement>('.bd-success-content a');
+    expect(links).toHaveLength(expected ? 1 : 0);
+    if (expected) expect(links[0].href).toBe(issueUrl);
+    container.querySelector<HTMLButtonElement>('[data-action="done"]')!.click();
+    await closed;
+    expect(container.querySelector('.bd-success-content')).toBeNull();
   });
 });
