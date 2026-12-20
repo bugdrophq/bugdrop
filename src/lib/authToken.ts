@@ -60,16 +60,6 @@ export async function verifyBugDropAuthToken(
   return payload;
 }
 
-export async function createBugDropAuthTokenForTest(
-  payload: BugDropAuthTokenPayload,
-  secret: string
-): Promise<string> {
-  const encodedPayload = base64UrlEncodeString(JSON.stringify(payload));
-  const signedValue = `${TOKEN_PREFIX}.${encodedPayload}`;
-  const signature = await signBase64Url(signedValue, secret);
-  return `${signedValue}.${signature}`;
-}
-
 async function signBase64Url(value: string, secret: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     'raw',
@@ -119,10 +109,6 @@ function timingSafeEqual(left: string, right: string): boolean {
     diff |= (leftBytes[index] ?? 0) ^ (rightBytes[index] ?? 0);
   }
   return diff === 0;
-}
-
-function base64UrlEncodeString(value: string): string {
-  return base64UrlEncodeBytes(new TextEncoder().encode(value));
 }
 
 function base64UrlEncodeBytes(bytes: Uint8Array): string {

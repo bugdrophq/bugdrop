@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createBugDropAuthTokenForTest, verifyBugDropAuthToken } from '../src/lib/authToken';
+import { createBugDropAuthTokenForTest } from './support/worker/auth-token';
+import { verifyBugDropAuthToken } from '../src/lib/authToken';
 
 const secret = 'test-secret-with-at-least-32-bytes-for-hmac';
 const now = 1_779_710_400;

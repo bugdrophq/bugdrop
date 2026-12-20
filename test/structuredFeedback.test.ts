@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import type { Env, StructuredFeedbackPayload } from '../src/types';
-import { createBugDropAuthTokenForTest } from '../src/lib/authToken';
+import { createBugDropAuthTokenForTest } from './support/worker/auth-token';
 
 const mockGetInstallationToken = vi.fn();
 const mockCreateIssue = vi.fn();

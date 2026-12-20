@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createBugDropAuthTokenForTest, verifyBugDropAuthToken } from '../../src/lib/authToken';
+import { createBugDropAuthTokenForTest } from '../support/worker/auth-token';
+import { verifyBugDropAuthToken } from '../../src/lib/authToken';
 import credential from '../protocol/v1/fixtures/api-key-credential.v1.json';
 import origins from '../protocol/v1/fixtures/origin.v1.json';
 import bindings from '../protocol/v1/fixtures/submission-binding.v1.json';

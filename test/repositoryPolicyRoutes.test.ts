@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import api from '../src/routes/api';
-import { createBugDropAuthTokenForTest } from '../src/lib/authToken';
+import { createBugDropAuthTokenForTest } from './support/worker/auth-token';
 import type { Env } from '../src/types';
 
 const github = vi.hoisted(() => ({

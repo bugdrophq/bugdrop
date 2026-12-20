@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Hono } from 'hono';
 import type { Env, FeedbackPayload } from '../src/types';
-import { createBugDropAuthTokenForTest } from '../src/lib/authToken';
+import { createBugDropAuthTokenForTest } from './support/worker/auth-token';
 
 // Mock GitHub API functions
 const mockGetInstallationToken = vi.fn();

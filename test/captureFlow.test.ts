@@ -4,7 +4,7 @@ import type { EmptyCaptureReason } from '../src/widget/capture-flow';
 import type { ScreenshotChoice } from '../src/widget/screenshot-options';
 import type { CaptureWithLoadingResult } from '../src/widget/capture-loading';
 import {
-  DEFAULT_SELECTED_ELEMENT_CONTEXT_MAX_VIEWPORT_AREA_MULTIPLIER,
+  resolveSelectedElementContextMaxArea,
   DEFAULT_SELECTED_ELEMENT_SCREENSHOT_PIXEL_RATIO,
 } from '../src/defaults';
 
@@ -351,7 +351,9 @@ describe('capture flow state decisions', () => {
   });
 
   it('uses the default selected element context settings when no overrides are provided', () => {
-    expect(DEFAULT_SELECTED_ELEMENT_CONTEXT_MAX_VIEWPORT_AREA_MULTIPLIER).toBe(0);
+    expect(resolveSelectedElementContextMaxArea()).toBe(0);
+    expect(resolveSelectedElementContextMaxArea(null)).toBe(0);
+    expect(resolveSelectedElementContextMaxArea(2)).toBe(2);
   });
 
   it('limits selected element context by configured viewport area multiplier', async () => {

@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_APP_VERSION_CHARS, parseAppVersion } from '../src/app-version';
+import { parseAppVersion } from '../src/app-version';
 
 describe('application version metadata', () => {
   it('normalizes a bounded printable version', () => {
     expect(parseAppVersion('  1.2.3+desktop.4  ')).toBe('1.2.3+desktop.4');
-    expect(parseAppVersion('v'.repeat(MAX_APP_VERSION_CHARS))).toBe(
-      'v'.repeat(MAX_APP_VERSION_CHARS)
-    );
-    expect(parseAppVersion('🚀'.repeat(MAX_APP_VERSION_CHARS))).toBe(
-      '🚀'.repeat(MAX_APP_VERSION_CHARS)
-    );
+    expect(parseAppVersion('v'.repeat(128))).toBe('v'.repeat(128));
+    expect(parseAppVersion('🚀'.repeat(128))).toBe('🚀'.repeat(128));
   });
 
   it.each([
@@ -27,8 +23,8 @@ describe('application version metadata', () => {
     'v1.2.3\u2029',
     '\uFEFFv1.2.3',
     '\ud800',
-    'v'.repeat(MAX_APP_VERSION_CHARS + 1),
-    '🚀'.repeat(MAX_APP_VERSION_CHARS + 1),
+    'v'.repeat(129),
+    '🚀'.repeat(129),
   ])('rejects invalid version metadata: %j', value => {
     expect(parseAppVersion(value)).toBeUndefined();
   });
