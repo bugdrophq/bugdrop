@@ -97,11 +97,11 @@ beforeAll(async () => {
       contents: `
     import { StagingAuthorization as Base } from './src/managed/staging/authorization.ts';
     import { Observation } from './src/managed/staging/observation.ts';
-    import { Admission } from './src/managed/opt-in/admission.ts';
+    import { Admission, catalogDigest } from './src/managed/opt-in/admission-entry.ts';
     import { AdmissionStore } from './src/managed/opt-in/admission-store.ts';
     import { PendingWork, scheduleAlarm } from './src/managed/opt-in/pending-work.ts';
     import { verifySubmission, identity } from './src/managed/opt-in/verifier.ts';
-    import { hex,intentDigest,utf8,encode,bytes,retentionMs } from './src/managed/opt-in/protocol.ts';
+    import { intentDigest,utf8,encode,bytes,retentionMs } from './src/managed/opt-in/protocol.ts';
     export class StagingAuthorization extends Base {
       constructor(ctx,env) {
         super(ctx,env); this.time=${initial}; this.available=true; this.active=true; this.failure=''; this.syncs=0;
@@ -130,7 +130,7 @@ beforeAll(async () => {
             scope:{tenantId:'11111111-1111-4111-8111-111111111111',applicationId:'22222222-2222-4222-8222-222222222222',destinationId:'33333333-3333-4333-8333-333333333333',
               credentialId:'44444444-4444-4444-8444-444444444444',installationGeneration:'55555555-5555-4555-8555-555555555555',providerInstallationId:'42',githubAppId:'7',
               publicApplicationId:'app_test',keyId:'ICEiIyQlJicoKSorLC0uLw',endpoint:'https://issuance.example.test/v2/submission-capabilities',origin:'https://customer.example.test',deploymentDigest:'a'.repeat(64)},
-            catalog,catalogDigest:await hex('bugdrop:version-catalog:v1\\0',JSON.stringify([1,1,catalog.server,catalog.browser,[]])),capabilityKid:'cap-v2-test',confirmationKid:'confirmation-test',keys,v1PublicKeys:[],
+            catalog,catalogDigest:await catalogDigest(catalog),capabilityKid:'cap-v2-test',confirmationKid:'confirmation-test',keys,v1PublicKeys:[],
             authenticate:async secret=>{await this.gate('authenticate'); return encode(secret)===env.TEST_SECRET;}};
           this.source=()=>this.available?{...this.authority,active:this.active,observedAt:this.stale?this.authority.observedAt:this.time}:undefined;
           this.core=new Admission(this.ledger,this.source,()=>this.time,async(key,message)=> {

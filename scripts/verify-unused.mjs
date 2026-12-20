@@ -68,13 +68,13 @@ try {
       `Knip comparison policy changed: ${file}`
     );
   }
-  // The sole reviewed scope change adds the private outcome build.
+  // The sole reviewed scope change adds the private admission build.
   const hash = cwd => createHash('sha256').update(read(cwd, 'knip.json')).digest('hex');
   const migrating = hash(reference) !== hash(candidate);
   if (migrating) {
     assert.ok(
-      hash(reference) === '63535110138da671478f14f193bbd526486b4e3c7890acf3dcdf64f0d070318a' &&
-        hash(candidate) === '91c30135ddd63d8d57752912b307f2a71efa4cd668312c14cf681ce79b1dcae6',
+      hash(reference) === '91c30135ddd63d8d57752912b307f2a71efa4cd668312c14cf681ce79b1dcae6' &&
+        hash(candidate) === 'b1af85ac528f65c60e5ea370efab386cd672a922311594798be4ea8717a57e4a',
       'Knip comparison policy changed: knip.json'
     );
   }
@@ -96,20 +96,21 @@ try {
   const { added, resolved } = changes(previous.findings, production.findings);
   if (migrating) {
     const expected = [
+      ['files', 'admission.ts', ''],
+      ...['authenticateToken', 'verifySubmission', 'recheck'].map(name => [
+        'exports',
+        'verifier.ts',
+        name,
+      ]),
       ...[
-        'current-adapter',
-        'current-control',
-        'current-selection',
-        'current-validation',
-        'outcome-command',
-        'outcome-consumer',
-        'outcome-dispatcher',
-        'outcome-sql',
-      ].map(name => ['files', name + '.ts', '']),
-      ...['registered', 'current', 'identity'].map(name => ['exports', 'verifier.ts', name]),
-      ['exports', 'pending-work.ts', 'PendingWork'],
-      ['types', 'pending-work.ts', 'OriginalDelivery'],
-      ['types', 'pending-work.ts', 'PendingCommand'],
+        'encode',
+        'Rejection',
+        'hex',
+        'intentDigest',
+        'confirmationBytes',
+        'parseIntent',
+        'validateCatalog',
+      ].map(name => ['exports', 'protocol.ts', name]),
     ].map(([kind, file, symbol]) => ({ kind, path: 'src/managed/opt-in/' + file, symbol }));
     assert.deepEqual(changes(expected, resolved), { added: [], resolved: [] });
   }
