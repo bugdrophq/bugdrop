@@ -14,6 +14,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
+const fixtureEnv = {
+  ...process.env,
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_COUNT: '0',
+  GIT_CONFIG_PARAMETERS: undefined,
+};
+
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'native hooks-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -25,7 +33,7 @@ function fixture(t) {
         cwd: dir,
         encoding: 'utf8',
         input,
-        env: { ...process.env, TMPDIR: dir + '/scratch', ...env },
+        env: { ...fixtureEnv, TMPDIR: dir + '/scratch', ...env },
       }
     );
     const text = r.stdout + r.stderr;
@@ -40,7 +48,7 @@ function fixture(t) {
   git('config', 'user.name', 'Hook Test');
   git('config', 'user.email', 'hooks@example.com');
   git('config', 'commit.gpgsign', 'false');
-  git('config', 'core.hooksPath', '.githooks');
+  git('config', 'core.hooksPath', '.husky/_');
   for (const file of [
     '.githooks',
     'commitlint.config.cjs',
@@ -50,6 +58,8 @@ function fixture(t) {
   ]) {
     cpSync(file, join(dir, file), { recursive: true });
   }
+  mkdirSync(join(dir, 'scripts'));
+  cpSync('scripts/hooks.mjs', join(dir, 'scripts/hooks.mjs'));
   symlinkSync(resolve('node_modules'), join(dir, 'node_modules'), 'dir');
   mkdirSync(join(dir, 'scratch'));
   put('.gitignore', 'node_modules\nscratch/\nremote.git/\n');
@@ -60,6 +70,7 @@ function fixture(t) {
         name: 'fixture',
         type: 'module',
         scripts: {
+          'lint:commit': 'commitlint --edit',
           typecheck: 'node check-tool types',
           test: 'node check-tool units',
           'verify:unused': 'node check-tool unused',
@@ -79,6 +90,7 @@ function fixture(t) {
     if(fs.readFileSync('flag','utf8')===step){console.error('blocked-'+step);process.exit(1)}`
   );
   put('flag', 'good');
+  manage(dir, 'install');
   git('add', '.');
   git('commit', '-qm', 'test: prepare fixture');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
@@ -164,4 +176,66 @@ test('local bare remote only receives validated tips, including mixed updates', 
     readdirSync(join(dir, 'scratch')).filter(name => name.startsWith('bugdrop-')),
     []
   );
+});
+
+function manage(dir, operation, fail = false, env = {}) {
+  const result = spawnSync(process.execPath, [resolve('scripts/hooks.mjs'), operation], {
+    cwd: dir,
+    env: { ...fixtureEnv, ...env },
+    encoding: 'utf8',
+  });
+  const text = result.stdout + result.stderr;
+  assert.equal(result.status, fail ? 1 : 0, text);
+  return text;
+}
+
+test('native setup restores prior settings and leaves siblings alone', t => {
+  const { dir, git } = fixture(t);
+  assert.match(manage(dir, 'status'), /hooks active/);
+  manage(dir, 'install');
+  manage(dir, 'uninstall');
+  assert.equal(git('config', '--get', 'core.hooksPath'), '.husky/_');
+  assert.match(manage(dir, 'status'), /inactive/);
+  git('config', 'core.hooksPath', 'custom');
+  assert.match(manage(dir, 'install', true), /custom/);
+  assert.match(
+    manage(dir, 'install', true, {
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'core.hooksPath',
+      GIT_CONFIG_VALUE_0: '.husky/_',
+    }),
+    /override/
+  );
+  assert.equal(git('config', '--get', 'core.hooksPath'), 'custom');
+  git('config', '--unset', 'core.hooksPath');
+  manage(dir, 'install');
+  manage(dir, 'uninstall');
+  assert.match(manage(dir, 'status'), /inactive/);
+  git('config', 'core.hooksPath', '.husky/_');
+  const linked = join(dir, 'linked');
+  git('worktree', 'add', '-q', '--detach', linked);
+  assert.match(manage(linked, 'install', true), /worktreeConfig/);
+  const globalFile = join(dir, 'scratch', 'global');
+  writeFileSync(globalFile, '[extensions]\nworktreeConfig = true\n');
+  assert.match(
+    manage(linked, 'install', true, { GIT_CONFIG_GLOBAL: globalFile }),
+    /worktreeConfig/
+  );
+  assert.equal(git('config', '--get', 'core.hooksPath'), '.husky/_');
+  git('config', 'extensions.worktreeConfig', 'true');
+  const config = readFileSync(join(dir, '.git/config'), 'utf8');
+  manage(linked, 'install');
+  manage(linked, 'install');
+  assert.equal(git('-C', linked, 'config', '--get', 'core.hooksPath'), '.githooks');
+  assert.equal(git('config', '--get', 'core.hooksPath'), '.husky/_');
+  manage(linked, 'uninstall');
+  assert.equal(git('-C', linked, 'config', '--get', 'core.hooksPath'), '.husky/_');
+  assert.equal(readFileSync(join(dir, '.git/config'), 'utf8'), config);
+});
+
+test('hook setup outside a Git checkout never configures a parent repository', t => {
+  const { dir, git } = fixture(t);
+  const sub = join(dir, 'scratch');
+  assert.match(manage(sub, 'install', true), /checkout root/);
+  assert.equal(git('config', '--get', 'core.hooksPath'), '.githooks');
 });
