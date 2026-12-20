@@ -1,15 +1,5 @@
 import { Buffer } from 'node:buffer';
-import {
-  bytes,
-  hmac,
-  json,
-  keys,
-  readBounded,
-  record,
-  reject,
-  utf8,
-  verifyHmac,
-} from '../local/protocol';
+import { bytes, hmac, keys, record, reject, utf8 } from '../local/protocol';
 import type { Update } from './projection';
 
 export interface ControlSelector {
@@ -97,27 +87,4 @@ export async function receiptResponse(receipt: ControlReceipt, key: string): Pro
       'X-BugDrop-Control-Receipt-Signature': await hmac(key, receiptMessage(utf8(raw))),
     },
   });
-}
-/** Private publisher helper: HTTP success alone is never an acknowledgement. */
-export async function verifyReceipt(
-  response: Response,
-  key: string,
-  expected: ControlSelector
-): Promise<ControlReceipt> {
-  if (response.status !== 200) reject();
-  const raw = await readBounded(response, 2048);
-  if (
-    !(await verifyHmac(
-      key,
-      receiptMessage(raw),
-      response.headers.get('X-BugDrop-Control-Receipt-Signature') ?? ''
-    ))
-  )
-    reject();
-  const value = record(json(raw));
-  if (value.accepted !== true) reject();
-  const { accepted: _, ...rest } = value;
-  const parsed = { ...selector(rest, expected.applicationId), accepted: true as const };
-  if (!matches(parsed, selector(expected, expected.applicationId))) reject();
-  return parsed;
 }

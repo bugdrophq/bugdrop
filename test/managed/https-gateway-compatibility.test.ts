@@ -1,8 +1,9 @@
+import { derive } from '../support/worker/managed-protocol';
 import { expect, it, vi } from 'vitest';
 import { randomBytes, webcrypto } from 'node:crypto';
 import gateway from '../../src/managed/staging/https-gateway';
 import { start } from '../../managed/staging/test-adapter.mjs';
-import { derive, bearer, hmac, digest, utf8 } from '../../src/managed/local/protocol';
+import { bearer, hmac, digest, utf8 } from '../../src/managed/local/protocol';
 import credential from '../protocol/v1/fixtures/api-key-credential.v1.json';
 
 it('preserves real enabled issuer auth/origin and one durable observation per forwarded request', async () => {

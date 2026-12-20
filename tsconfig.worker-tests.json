@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "rootDir": "." },
+  "include": ["test/support/worker/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}
