@@ -33,7 +33,7 @@ interface WidgetConfig {
 
 export type IssueLinkVisibility = 'public' | 'always' | 'never';
 
-export function shouldRenderIssueLink(
+function shouldRenderIssueLink(
   issueUrl: string | undefined,
   isPublic: boolean,
   issueLinkVisibility: IssueLinkVisibility
@@ -1895,7 +1895,7 @@ function attachModalDragBehavior(overlay: HTMLElement): void {
 export function showSuccessModal(
   container: HTMLElement,
   issueNumber: number,
-  issueUrl: string,
+  issueUrl: string | undefined,
   isPublic: boolean,
   issueLinkVisibility: IssueLinkVisibility = 'public'
 ): Promise<void> {

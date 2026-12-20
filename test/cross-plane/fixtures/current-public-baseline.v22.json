@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 22,
+  "description": "Keep widget flow IDs, prefill limit, system theme and link policy internal and remove the duplicate capture skip re-export. Sorted path + NUL + bytes + NUL.",
+  "fileCount": 162,
+  "sha256": "0b42dcde09f3a49c22bbc6a2fb9ae7ca1de9a32993504a0133fb74139d20413e",
+  "approvedDelta": {
+    "previousBaseline": "current-public-baseline.v21.json",
+    "previousSha256": "8834daba9411ea3a9191c29cd1df1552e23c4033cfefcee36d3a4321b10eda95",
+    "baseCommit": "9035ebfab150aa7c69da1f2d95bc05ff80ca8bbe",
+    "changedPublicSources": [
+      "src/widget/capture-flow.ts",
+      "src/widget/default-flow/definition.ts",
+      "src/widget/prefill.ts",
+      "src/widget/theme.ts",
+      "src/widget/ui.ts",
+      "src/widget/variants/flow-definition.ts"
+    ],
+    "reason": "Keep widget flow IDs, prefill limit, system theme and link policy internal and remove the duplicate capture skip re-export."
+  }
+}

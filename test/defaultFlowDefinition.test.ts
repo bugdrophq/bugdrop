@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_DEFINITION_ID,
   normalizeDefaultDefinition,
   type DefaultDefinitionInput,
 } from '../src/widget/default-flow/definition';
@@ -45,7 +44,7 @@ describe('private default definition normalizer', () => {
         })
       );
 
-      expect(definition.id).toBe(DEFAULT_DEFINITION_ID);
+      expect(definition.id).toBe('bugdrop-default@1');
       expect(definition.flow.compiler).toBe('bugdrop-flow@1');
       expect(definition.flow.config.configVersion).toBe(1);
       expect(definition.flow.screens.map(screen => screen.id)).toEqual([

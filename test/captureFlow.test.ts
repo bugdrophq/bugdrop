@@ -129,7 +129,8 @@ describe('capture flow state decisions', () => {
   ] satisfies Array<[EmptyCaptureReason, boolean]>)(
     'complex screenshot skip persistence for %s is %s',
     async (reason, expected) => {
-      const { shouldRememberComplexScreenshotSkip } = await import('../src/widget/capture-flow');
+      const { shouldRememberComplexScreenshotSkip } =
+        await import('../src/widget/capture-flow-result');
       expect(shouldRememberComplexScreenshotSkip(reason)).toBe(expected);
     }
   );

@@ -1,6 +1,6 @@
 import type { VariantConfig } from './public-types';
 
-export const VARIANT_DEFINITION_ID = 'bugdrop-variant@1' as const;
+const VARIANT_DEFINITION_ID = 'bugdrop-variant@1' as const;
 
 export interface VariantDefinition {
   readonly id: typeof VARIANT_DEFINITION_ID;

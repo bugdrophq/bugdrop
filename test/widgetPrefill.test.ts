@@ -1,10 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  getPrefill,
-  PREFILL_EMAIL_LIMIT,
-  PREFILL_NAME_LIMIT,
-  PREFILL_TEMPLATE_LIMIT,
-} from '../src/widget/prefill';
+import { getPrefill, PREFILL_EMAIL_LIMIT, PREFILL_NAME_LIMIT } from '../src/widget/prefill';
 
 const globals = (values: Record<string, unknown>) => values as Window & Record<string, unknown>;
 
@@ -59,15 +54,15 @@ describe('widget prefill provider', () => {
           name: 'n'.repeat(PREFILL_NAME_LIMIT + 1),
           email: `${'e'.repeat(PREFILL_EMAIL_LIMIT - '@x.test'.length)}@x.test`,
           descriptionTemplates: {
-            bug: 'b'.repeat(PREFILL_TEMPLATE_LIMIT),
-            feature: 'f'.repeat(PREFILL_TEMPLATE_LIMIT + 1),
+            bug: 'b'.repeat(4000),
+            feature: 'f'.repeat(4001),
           },
         }),
       })
     );
     expect(result.name).toBeUndefined();
     expect(result.email).toHaveLength(PREFILL_EMAIL_LIMIT);
-    expect(result.descriptionTemplates?.bug).toHaveLength(PREFILL_TEMPLATE_LIMIT);
+    expect(result.descriptionTemplates?.bug).toHaveLength(4000);
     expect(result.descriptionTemplates?.feature).toBeUndefined();
     warning.mockRestore();
   });

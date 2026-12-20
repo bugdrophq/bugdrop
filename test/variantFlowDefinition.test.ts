@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  normalizeVariantDefinition,
-  VARIANT_DEFINITION_ID,
-} from '../src/widget/variants/flow-definition';
+import { normalizeVariantDefinition } from '../src/widget/variants/flow-definition';
 import type { VariantConfig } from '../src/widget/variants/public-types';
 import { validateAndFreezeVariantConfig } from '../src/widget/variants/validate-config';
 
@@ -31,7 +28,7 @@ describe('private variant definition normalizer', () => {
     const definition = normalizeVariantDefinition(validated);
 
     expect(definition).toEqual({
-      id: VARIANT_DEFINITION_ID,
+      id: 'bugdrop-variant@1',
       variantId: validated.id,
       screens: [{ kind: 'variant', config: validated }],
     });

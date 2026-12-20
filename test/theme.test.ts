@@ -5,7 +5,6 @@ import {
   applyCustomStyles,
   applyThemeClass,
   attachSystemThemeListener,
-  getSystemTheme,
   isValidTheme,
   resolveTheme,
 } from '../src/widget/theme';
@@ -35,7 +34,7 @@ describe('isValidTheme', () => {
   });
 });
 
-describe('getSystemTheme', () => {
+describe('automatic theme selection', () => {
   const originalMatchMedia = window.matchMedia;
 
   afterEach(() => {
@@ -57,18 +56,26 @@ describe('getSystemTheme', () => {
 
   it('returns "dark" when prefers-color-scheme matches', () => {
     mockMatchMedia(true);
-    expect(getSystemTheme()).toBe('dark');
+    const root = document.createElement('div');
+    applyThemeClass(root, resolveTheme('auto'));
+    expect(root.classList.contains('bd-dark')).toBe(true);
   });
 
   it('returns "light" when prefers-color-scheme does not match', () => {
     mockMatchMedia(false);
-    expect(getSystemTheme()).toBe('light');
+    const root = document.createElement('div');
+    root.classList.add('bd-dark');
+    applyThemeClass(root, resolveTheme('auto'));
+    expect(root.classList.contains('bd-dark')).toBe(false);
   });
 
   it('returns "light" when matchMedia is unavailable', () => {
     // @ts-expect-error - deliberately removing
     delete window.matchMedia;
-    expect(getSystemTheme()).toBe('light');
+    const root = document.createElement('div');
+    root.classList.add('bd-dark');
+    applyThemeClass(root, resolveTheme('auto'));
+    expect(root.classList.contains('bd-dark')).toBe(false);
   });
 });
 
