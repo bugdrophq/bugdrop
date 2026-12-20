@@ -7,6 +7,7 @@
     "scripts/ci-license-only.mjs",
     "src/managed/local/ingress.ts",
     "src/managed/local/uninstall.ts",
+    "src/managed/opt-in/outcomes-entry.ts!",
     "src/managed/ingress.ts!",
     "src/managed/delivery.ts!",
     "src/managed/consumer.ts!",
