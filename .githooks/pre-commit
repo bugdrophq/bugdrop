@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+git diff --cached --check
+temp=$(mktemp -d "${TMPDIR:-/tmp}/bugdrop-index.XXXXXXXX")
+trap 'rm -rf -- "$temp"' EXIT
+trap 'exit 1' HUP INT TERM
+git diff --cached --name-only --diff-filter=ACMRT -z > "$temp/paths"
+lint=()
+format=()
+while IFS= read -r -d '' path; do
+  case "$path" in
+    *.ts|*.tsx) lint+=("./$path") ;;
+  esac
+  case "$path" in
+    *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.json|*.md|*.css|*.yml|*.yaml) format+=("./$path") ;;
+  esac
+done < "$temp/paths"
+if (( ${#format[@]} == 0 )); then exit 0; fi
+
+# Read configuration and files from the same index, including during git commit -a.
+git checkout-index --all --prefix="$temp/tree/"
+if ! cmp -s package-lock.json "$temp/tree/package-lock.json"; then
+  echo "Stage a consistent lockfile and run npm ci before committing." >&2
+  exit 1
+fi
+if [[ -e "$temp/tree/node_modules" || -L "$temp/tree/node_modules" ]]; then
+  echo "Remove the staged node_modules path." >&2
+  exit 1
+fi
+ln -s "$PWD/node_modules" "$temp/tree/node_modules"
+cd "$temp/tree"
+if (( ${#lint[@]} )); then
+  node_modules/.bin/eslint -- "${lint[@]}"
+fi
+node_modules/.bin/prettier --check -- "${format[@]}"

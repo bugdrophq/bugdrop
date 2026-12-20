@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Git sends one line per update. A deletion must not skip a later branch.
+tips=()
+seen=' '
+# Source revision expressions can contain spaces. Parse the fixed fields from the right.
+pattern='^.+ ([0-9a-f]+) ([^ ]+) [0-9a-f]+$'
+while IFS= read -r update; do
+  if [[ ! "$update" =~ $pattern ]]; then
+    echo 'Unexpected Git update. Cannot verify outgoing commits.' >&2
+    exit 1
+  fi
+  oid=${BASH_REMATCH[1]}
+  remote_ref=${BASH_REMATCH[2]}
+  [[ "$remote_ref" == refs/heads/* ]] || continue
+  [[ "$oid" =~ ^0+$ ]] && continue
+  [[ "$seen" == *" $oid "* ]] && continue
+  tips+=("$oid")
+  seen+="$oid "
+done
+if (( ${#tips[@]} == 0 )); then exit 0; fi
+
+root=$(git rev-parse --show-toplevel)
+if ! base=$(git rev-parse --verify refs/remotes/origin/main 2>/dev/null); then
+  echo 'Missing local main history. Run git fetch origin main before pushing.' >&2
+  exit 1
+fi
+temp=$(mktemp -d "${TMPDIR:-/tmp}/bugdrop-push.XXXXXXXX")
+trap 'rm -rf -- "$temp"' EXIT
+trap 'exit 1' HUP INT TERM
+# Child repositories must not inherit the pushing checkout's index or Git directory.
+unset $(git rev-parse --local-env-vars)
+unset KNIP_EVENT KNIP_HEAD KNIP_BASE
+export npm_config_offline=true npm_config_audit=false npm_config_fund=false
+for tip in "${tips[@]}"; do
+  echo "Checking outgoing branch $tip"
+  tree="$temp/$tip"
+  git clone -q --shared --no-checkout -- "$root" "$tree"
+  (
+    cd "$tree"
+    git update-ref refs/remotes/origin/main "$base"
+    git checkout --quiet --detach "$tip"
+    if ! git merge-base HEAD refs/remotes/origin/main > /dev/null; then
+      echo 'Missing common history. Run git fetch origin main.' >&2
+      exit 1
+    fi
+    if (( $(git rev-list --count HEAD..refs/remotes/origin/main) > 10 )); then
+      echo 'Branch is over ten commits behind origin/main. Consider rebasing.' >&2
+    fi
+    if ! npm ci --offline --ignore-scripts --include=dev; then
+      echo 'Cannot install locked dependencies offline. Run npm ci for the outgoing revision.' >&2
+      exit 1
+    fi
+    npm run typecheck
+    npm test
+    npm run verify:unused
+  )
+done

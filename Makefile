@@ -117,6 +117,7 @@ check-ci-scope:
 	node test/ci-scope-workflow.test.mjs
 
 check-ci-workflow:
+	node --test test/native-hooks.test.mjs
 	bash test/ci-workflow-contract.test.sh
 
 check-production-heartbeat-workflow:
