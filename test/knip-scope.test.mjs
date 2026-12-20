@@ -50,7 +50,10 @@ test('test consumers cannot mask unused runtime exports or missing roots', t => 
       devDependencies: { vitest: '5' },
     })
   );
-  put('src/probe.ts', 'export const testOnly = 1; export const live = 2;');
+  put(
+    'src/probe.ts',
+    'export const testOnly = 1; export const live = 2; export const unusedExport = 3; export type UnusedType = number;'
+  );
   put('test/probe.test.ts', "import {testOnly} from '../src/probe'; console.log(testOnly);");
   put(
     'src/index.ts',
@@ -65,6 +68,10 @@ test('test consumers cannot mask unused runtime exports or missing roots', t => 
   const standard = report('standard', root);
   const production = report('production', root);
   assert.equal(production.findings.filter(f => f.symbol === 'runtimeProbe').length, 2);
+  for (const scan of [standard, production]) {
+    assert.ok(scan.findings.some(f => f.kind === 'types' && f.symbol === 'UnusedType'));
+    assert.ok(scan.findings.some(f => f.kind === 'exports' && f.symbol === 'unusedExport'));
+  }
   assert.ok(!standard.findings.some(f => f.symbol === 'testOnly'));
   assert.ok(production.findings.some(f => f.kind === 'exports' && f.symbol === 'testOnly'));
   assert.ok(production.findings.some(f => f.kind === 'dependencies' && f.symbol === 'unused'));

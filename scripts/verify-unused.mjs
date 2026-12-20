@@ -1,35 +1,34 @@
-import { createHash } from 'node:crypto';
-import { privateEntries } from './managed-v2-entries.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { join, resolve } from 'node:path';
 import {
   checkPrivateRoots,
   checkWorkerRoots,
-  changes,
+  checkPolicy,
+  requireClean,
   readReport,
-  revisions,
+  candidateRevision,
 } from './knip-gate.mjs';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
-const { base, head } = revisions(process.env, git);
-const read = (cwd, file) => readFileSync(join(cwd, file), 'utf8');
+const head = candidateRevision(process.env, git);
 const current = process.cwd();
-const temp = mkdtempSync(join(tmpdir(), 'bugdrop-unused-'));
+const temp = process.env.KNIP_EVENT ? mkdtempSync(join(tmpdir(), 'bugdrop-unused-')) : undefined;
 
-function snapshot(sha) {
-  const cwd = mkdtempSync(join(temp, 'tree-'));
-  const archive = join(temp, 'tree.tar');
-  execFileSync('git', ['archive', '--output', archive, sha]);
-  execFileSync('tar', ['-xf', archive, '-C', cwd]);
-  if (read(cwd, 'package-lock.json') === read(current, 'package-lock.json')) {
+// Only CI needs a detached snapshot. The PR checkout is a synthetic merge.
+function snapshot() {
+  const cwd = join(temp, 'candidate');
+  git('clone', '-q', '--shared', '--no-checkout', '--', current, cwd);
+  git('-C', cwd, 'checkout', '--quiet', '--detach', head);
+  const lock = dir => readFileSync(join(dir, 'package-lock.json'), 'utf8');
+  if (lock(cwd) === lock(current)) {
     symlinkSync(resolve('node_modules'), join(cwd, 'node_modules'), 'dir');
   } else {
-    // In hooks, never download packages. CI can populate a clean install for a different lock.
-    const flags = process.env.KNIP_EVENT ? [] : ['--offline'];
-    execFileSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', ...flags], {
+    // A PR head may have a different lock from the integration checkout.
+    execFileSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], {
       cwd,
       stdio: 'inherit',
     });
@@ -37,7 +36,7 @@ function snapshot(sha) {
   return cwd;
 }
 
-function scan(cwd, profile) {
+function scan(cwd, profile, locked) {
   const run = args =>
     spawnSync(process.execPath, args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   const result = run(['scripts/knip-report.mjs', profile]);
@@ -50,7 +49,6 @@ function scan(cwd, profile) {
   ]);
   if (raw.stderr) process.stderr.write(raw.stderr);
   const report = readReport(profile, result.stdout, raw.status, raw.stdout);
-  const locked = JSON.parse(read(cwd, 'package-lock.json')).packages['node_modules/knip'].version;
   assert.equal(report.version, locked, 'Installed Knip differs from lockfile. Run npm ci.');
   console.log(
     `Knip ${profile} ${report.version}: ${report.sources.length} sources, ${report.findings.length} findings`
@@ -59,72 +57,21 @@ function scan(cwd, profile) {
 }
 
 try {
-  const reference = snapshot(base);
-  const candidate = process.env.KNIP_EVENT === 'pull_request' ? snapshot(head) : current;
-  console.log(`Unused gate: ${base} -> ${head} (${process.env.KNIP_EVENT ?? 'working tree'})`);
-  for (const file of ['scripts/knip-report.mjs']) {
-    assert.ok(
-      read(reference, file) === read(candidate, file),
-      `Knip comparison policy changed: ${file}`
-    );
+  const candidate = temp ? snapshot() : current;
+  console.log(`Unused gate: ${head} (${process.env.KNIP_EVENT ?? 'working tree'})`);
+  const read = file => readFileSync(join(candidate, file), 'utf8');
+  const locked = checkPolicy(read, readdirSync(candidate));
+  const standard = scan(candidate, 'standard', locked);
+  const production = scan(candidate, 'production', locked);
+  for (const { profile, findings } of [standard, production]) {
+    for (const item of findings) console.log(profile, JSON.stringify(item));
   }
-  // The sole reviewed scope change adds the private admission build.
-  const hash = cwd => createHash('sha256').update(read(cwd, 'knip.json')).digest('hex');
-  const migrating = hash(reference) !== hash(candidate);
-  if (migrating) {
-    assert.ok(
-      hash(reference) === '91c30135ddd63d8d57752912b307f2a71efa4cd668312c14cf681ce79b1dcae6' &&
-        hash(candidate) === 'b1af85ac528f65c60e5ea370efab386cd672a922311594798be4ea8717a57e4a',
-      'Knip comparison policy changed: knip.json'
-    );
-  }
-  assert.ok(
-    !('knip' in JSON.parse(read(candidate, 'package.json'))),
-    'Unexpected package Knip overrides'
+  requireClean(standard, production);
+  const { privateEntries } = await import(
+    pathToFileURL(join(candidate, 'scripts/managed-v2-entries.mjs')).href
   );
-  const standard = scan(candidate, 'standard');
-  const previous = scan(reference, 'production');
-  const production = scan(candidate, 'production');
-  checkPrivateRoots(file => read(candidate, file), privateEntries, standard, production);
-  checkWorkerRoots(file => read(candidate, file), standard, production);
-  assert.equal(standard.version, production.version);
-  assert.equal(
-    production.version,
-    previous.version,
-    'Knip version changed. Requalify the comparison.'
-  );
-  const { added, resolved } = changes(previous.findings, production.findings);
-  if (migrating) {
-    const expected = [
-      ['files', 'admission.ts', ''],
-      ...['authenticateToken', 'verifySubmission', 'recheck'].map(name => [
-        'exports',
-        'verifier.ts',
-        name,
-      ]),
-      ...[
-        'encode',
-        'Rejection',
-        'hex',
-        'intentDigest',
-        'confirmationBytes',
-        'parseIntent',
-        'validateCatalog',
-      ].map(name => ['exports', 'protocol.ts', name]),
-    ].map(([kind, file, symbol]) => ({ kind, path: 'src/managed/opt-in/' + file, symbol }));
-    assert.deepEqual(changes(expected, resolved), { added: [], resolved: [] });
-  }
-  console.log(
-    `Production findings: ${added.length} new, ${resolved.length} resolved, ${production.findings.length} remaining`
-  );
-  for (const [label, rows] of [
-    ['standard', standard.findings],
-    ['new', added],
-    ['resolved', resolved],
-  ]) {
-    for (const item of rows) console.log(label, JSON.stringify(item));
-  }
-  if (standard.findings.length || added.length) process.exitCode = 1;
+  checkPrivateRoots(read, privateEntries, standard, production);
+  checkWorkerRoots(read, standard, production);
 } finally {
-  rmSync(temp, { recursive: true, force: true });
+  if (temp) rmSync(temp, { recursive: true, force: true });
 }

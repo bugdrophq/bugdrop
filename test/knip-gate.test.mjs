@@ -1,24 +1,61 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { privateEntries } from '../scripts/managed-v2-entries.mjs';
 import {
   checkPrivateRoots,
   checkWorkerRoots,
-  changes,
+  checkPolicy,
+  requireClean,
   readReport,
-  revisions,
+  candidateRevision,
 } from '../scripts/knip-gate.mjs';
 
 const item = { kind: 'exports', path: 'src/x.ts', symbol: 'x', parent: 'X' };
 
-test('production allowance follows identity and multiplicity, never counts or line numbers', () => {
-  const other = { ...item, parent: 'Y' };
-  assert.deepEqual(changes([item], [other]), { added: [other], resolved: [item] });
-  assert.deepEqual(changes([item], [{ ...item, line: 25 }]), { added: [], resolved: [] });
-  assert.deepEqual(changes([item], [item, item]).added, [item]);
-  assert.deepEqual(changes([item], []).resolved, [item]);
-  assert.deepEqual(changes([], [item]).added, [item]);
-  assert.deepEqual(changes([item], [{ ...item, symbol: 'renamed' }]).resolved, [item]);
+test('both profiles must run and any finding fails independently', () => {
+  const standard = { profile: 'standard', findings: [] };
+  const production = { profile: 'production', findings: [] };
+  requireClean(standard, production);
+  for (const missing of [[standard], [production], [standard, standard], [production, production]])
+    assert.throws(() => requireClean(...missing), /Both Knip profiles/);
+  assert.throws(() => requireClean({ ...standard, findings: [item] }, production), /standard must/);
+  assert.throws(
+    () => requireClean(standard, { ...production, findings: [item] }),
+    /production must/
+  );
+});
+
+test('configuration, project coverage, scanner and suppression changes require review', () => {
+  const read = file => readFileSync(file, 'utf8');
+  const override = (file, value) => name => (name === file ? value : read(name));
+  assert.equal(checkPolicy(read, ['knip.json']), '6.55.0');
+  for (const path of [
+    '.knip.json',
+    'knip.config.ts',
+    'knip.jsonc',
+    '.knip-suppressions.json',
+    '.knip-suppressions.production.json',
+  ])
+    assert.throws(() => checkPolicy(read, [path]), /Unexpected Knip/);
+  assert.throws(
+    () =>
+      checkPolicy(
+        override('knip.json', read('knip.json').replace('src/**/*.ts!', 'src/lib/*.ts!')),
+        []
+      ),
+    /policy/
+  );
+  assert.throws(() => checkPolicy(override('scripts/knip-report.mjs', ''), []), /policy/);
+  assert.throws(() => checkPolicy(override('package.json', '{"knip":{}}'), []), /overrides/);
+  assert.throws(
+    () =>
+      checkPolicy(
+        override('package-lock.json', '{"packages":{"node_modules/knip":{"version":"0"}}}'),
+        []
+      ),
+    /version/
+  );
 });
 
 test('incomplete, stale, suppressed and false-clean scans fail closed', () => {
@@ -50,7 +87,7 @@ test('incomplete, stale, suppressed and false-clean scans fail closed', () => {
   assert.throws(() => read({}, 1, {}));
 });
 
-test('use PR merge base and queue base, reject absent or mismatched event history', () => {
+test('select exact PR head or queue revision, reject mismatched event history', () => {
   const base = 'a'.repeat(40),
     tip = 'b'.repeat(40),
     merge = 'c'.repeat(40),
@@ -62,21 +99,29 @@ test('use PR merge base and queue base, reject absent or mismatched event histor
     if (args[1] === 'HEAD^2') return tip;
     return merge;
   };
-  assert.deepEqual(revisions(env, git), { base: ancestor, head: tip });
-  assert.deepEqual(revisions({ ...env, KNIP_EVENT: 'merge_group', KNIP_HEAD: merge }, git), {
-    base,
-    head: merge,
-  });
-  const group = { ...env, KNIP_EVENT: 'merge_group', KNIP_BASE: ancestor, KNIP_HEAD: merge };
-  assert.deepEqual(revisions(group, git), { base: ancestor, head: merge });
-  assert.throws(() =>
-    revisions(group, (...args) => (args[0] === 'merge-base' ? tip : git(...args)))
+  assert.equal(candidateRevision(env, git), tip);
+  assert.equal(
+    candidateRevision({ ...env, KNIP_EVENT: 'merge_group', KNIP_HEAD: merge }, git),
+    merge
   );
-  assert.throws(() => revisions({ ...env, KNIP_BASE: '' }, git));
-  assert.throws(() => revisions({ ...env, KNIP_HEAD: merge }, git));
-  assert.throws(() => revisions({ ...env, KNIP_EVENT: 'merge_group' }, git));
+  const group = { ...env, KNIP_EVENT: 'merge_group', KNIP_BASE: ancestor, KNIP_HEAD: merge };
+  assert.equal(candidateRevision(group, git), merge);
   assert.throws(() =>
-    revisions({}, () => {
+    candidateRevision(group, (...args) => (args[0] === 'merge-base' ? tip : git(...args)))
+  );
+  assert.equal(
+    candidateRevision({}, (...args) => {
+      assert.deepEqual(args, ['rev-parse', 'HEAD']);
+      return tip;
+    }),
+    tip
+  );
+  assert.throws(() => candidateRevision({ ...env, KNIP_BASE: ancestor }, git));
+  assert.throws(() => candidateRevision({ ...env, KNIP_BASE: '' }, git));
+  assert.throws(() => candidateRevision({ ...env, KNIP_HEAD: merge }, git));
+  assert.throws(() => candidateRevision({ ...env, KNIP_EVENT: 'merge_group' }, git));
+  assert.throws(() =>
+    candidateRevision({}, () => {
       throw new Error('missing history');
     })
   );
