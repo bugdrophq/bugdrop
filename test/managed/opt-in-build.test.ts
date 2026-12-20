@@ -61,3 +61,69 @@ it('builds a private selection and outcome library with no default authority or 
   expect(pending.read).toHaveBeenCalledOnce();
   expect(pending.acknowledge).not.toHaveBeenCalled();
 });
+
+it('keeps private admission and verification closed and missing work pending', async () => {
+  const admission: typeof import('../../src/managed/opt-in/admission-entry') = await import(
+    pathToFileURL(join(dir, 'admission.mjs')).href
+  );
+  const outcomes: typeof import('../../src/managed/opt-in/outcomes-entry') = await import(
+    pathToFileURL(join(dir, 'outcomes.mjs')).href
+  );
+  expect(Object.keys(admission).sort()).toEqual([
+    'Admission',
+    'AdmissionStore',
+    'PendingWork',
+    'catalogDigest',
+    'scheduleAlarm',
+    'verifySubmission',
+  ]);
+  // Frozen SDK catalog from the V2 admission protocol fixture.
+  expect(
+    await admission.catalogDigest({
+      schemaVersion: 1,
+      normalizationVersion: 1,
+      server: ['0.1.0'],
+      browser: ['0.1.0', '0.2.0'],
+      widget: [],
+    })
+  ).toBe('d3ac8a92c537d29b53f4d4fe6a8a73a5358997cda02ab25b76f61fa4304e6995');
+  // Empty tables, no revocation and no provisioned authority.
+  const sql = { exec: vi.fn((_statement: string) => ({ toArray: () => [] })) };
+  const storage = {
+    sql,
+    transactionSync: (run: () => void) => run(),
+    sync: vi.fn(),
+    deleteAlarm: vi.fn(),
+    setAlarm: vi.fn(),
+  };
+  const store = new admission.AdmissionStore(storage as unknown as DurableObjectStorage);
+  sql.exec.mockClear();
+  const issuer = new admission.Admission(store);
+  const raw = new Uint8Array();
+  await expect(
+    issuer.issue({ raw, authorization: '', mac: '', serverVersion: '0.1.0' })
+  ).resolves.toEqual({ ok: false, error: 'temporarily_unavailable' });
+  const authority = vi.fn(() => undefined);
+  await expect(
+    admission.verifySubmission(
+      { schemaVersion: 1, token: '', expiresAt: '' },
+      { submissionId: '', payloadDigest: '', origin: '' },
+      raw,
+      store,
+      authority
+    )
+  ).rejects.toMatchObject({ category: 'temporarily_unavailable' });
+  expect(authority).toHaveBeenCalledOnce();
+  const transport = vi.fn();
+  const pending = new admission.PendingWork(store);
+  await expect(outcomes.consumeOutcome('c'.repeat(64), pending, transport)).resolves.toEqual({
+    state: 'pending',
+  });
+  expect(storage.sync).toHaveBeenCalledOnce();
+  expect(transport).not.toHaveBeenCalled();
+  await admission.scheduleAlarm(store.storage);
+  expect(storage.deleteAlarm).toHaveBeenCalledOnce();
+  expect(storage.setAlarm).not.toHaveBeenCalled();
+  expect(sql.exec.mock.calls.length).toBeGreaterThan(0);
+  for (const [statement] of sql.exec.mock.calls) expect(statement).toMatch(/^SELECT /);
+});
