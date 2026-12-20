@@ -1,85 +1,46 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
-  getPixelRatio,
   getDomNodeCount,
-  getFullPageDisableThreshold,
   isFullPageDisabled,
-  isSafariBrowser,
-  FULL_PAGE_DISABLE_THRESHOLD,
-  SAFARI_FULL_PAGE_DISABLE_THRESHOLD,
-  cropScreenshot,
   canCaptureViewportNatively,
   beginViewportCapture,
   captureScreenshot,
 } from '../src/widget/screenshot';
 
-describe('getPixelRatio', () => {
-  let originalDPR: number;
-
-  beforeEach(() => {
-    originalDPR = window.devicePixelRatio;
-  });
-
+describe('capture pixel ratio', () => {
   afterEach(() => {
-    Object.defineProperty(window, 'devicePixelRatio', { value: originalDPR, writable: true });
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
-  it('returns 1 for full-page captures on complex DOMs (>3000 elements)', () => {
-    const elements = new Array(3001).fill(document.createElement('div'));
-    vi.spyOn(document.body, 'querySelectorAll').mockReturnValue(
-      elements as unknown as NodeListOf<Element>
-    );
-
-    expect(getPixelRatio(true)).toBe(1);
-  });
-
-  it('returns normal ratio for full-page captures on simple DOMs', () => {
-    Object.defineProperty(window, 'devicePixelRatio', { value: 2, writable: true });
-    vi.spyOn(document.body, 'querySelectorAll').mockReturnValue(
-      [] as unknown as NodeListOf<Element>
-    );
-
-    expect(getPixelRatio(true)).toBe(2);
-  });
-
-  it('ignores DOM complexity for non-full-page captures', () => {
-    Object.defineProperty(window, 'devicePixelRatio', { value: 2, writable: true });
-    const elements = new Array(5000).fill(document.createElement('div'));
-    vi.spyOn(document.body, 'querySelectorAll').mockReturnValue(
-      elements as unknown as NodeListOf<Element>
-    );
-
-    expect(getPixelRatio(false)).toBe(2);
-  });
-
-  it('uses screenshotScale when higher than devicePixelRatio', () => {
-    Object.defineProperty(window, 'devicePixelRatio', { value: 1, writable: true });
-    vi.spyOn(document.body, 'querySelectorAll').mockReturnValue(
-      [] as unknown as NodeListOf<Element>
-    );
-
-    expect(getPixelRatio(true, 3)).toBe(3);
-  });
-
-  it('defaults to scale 2 when screenshotScale is undefined', () => {
-    Object.defineProperty(window, 'devicePixelRatio', { value: 1, writable: true });
-    vi.spyOn(document.body, 'querySelectorAll').mockReturnValue(
-      [] as unknown as NodeListOf<Element>
-    );
-
-    expect(getPixelRatio(true)).toBe(2);
-  });
-
-  it('falls back to 1 when devicePixelRatio is falsy', () => {
-    Object.defineProperty(window, 'devicePixelRatio', { value: 0, writable: true });
-    vi.spyOn(document.body, 'querySelectorAll').mockReturnValue(
-      [] as unknown as NodeListOf<Element>
-    );
-
-    expect(getPixelRatio(false)).toBe(2); // max(0||1, 2) = 2
-  });
+  it.each([
+    [true, 3001, 2, undefined, 1],
+    [true, 3000, 2, undefined, 2],
+    [true, 0, 2, undefined, 2],
+    [false, 5000, 2, undefined, 2],
+    [true, 0, 1, 3, 3],
+    [true, 0, 1, undefined, 2],
+    [false, 0, 0, undefined, 2],
+    [false, 0, 0, 0, 1],
+    [true, 0, 3, 1, 3],
+  ] as const)(
+    'full page %s, %i nodes, device %i, scale %s uses %i',
+    async (fullPage, nodes, dpr, scale, expected) => {
+      vi.stubGlobal('devicePixelRatio', dpr);
+      const toPng = vi.fn().mockResolvedValue('data:image/png;base64,AA==');
+      vi.stubGlobal('__bugdropMockToPng', toPng);
+      vi.spyOn(document.body, 'querySelectorAll').mockReturnValue(
+        new Array(nodes).fill(document.createElement('div')) as unknown as NodeListOf<Element>
+      );
+      const element = fullPage ? undefined : document.createElement('div');
+      await captureScreenshot(element, scale);
+      expect(toPng).toHaveBeenCalledWith(
+        element ?? document.body,
+        expect.objectContaining({ pixelRatio: expected })
+      );
+    }
+  );
 });
 
 describe('getDomNodeCount', () => {
@@ -94,85 +55,23 @@ describe('getDomNodeCount', () => {
   });
 });
 
-describe('isFullPageDisabled', () => {
+describe('browser-specific full-page capture limits', () => {
   afterEach(() => vi.restoreAllMocks());
-
-  it('returns true when node count >= FULL_PAGE_DISABLE_THRESHOLD', () => {
-    const elements = new Array(FULL_PAGE_DISABLE_THRESHOLD).fill(document.createElement('div'));
-    vi.spyOn(document.body, 'querySelectorAll').mockReturnValue(
-      elements as unknown as NodeListOf<Element>
-    );
-    expect(isFullPageDisabled()).toBe(true);
-  });
-
-  it('returns false when node count < FULL_PAGE_DISABLE_THRESHOLD', () => {
-    const elements = new Array(FULL_PAGE_DISABLE_THRESHOLD - 1).fill(document.createElement('div'));
-    vi.spyOn(document.body, 'querySelectorAll').mockReturnValue(
-      elements as unknown as NodeListOf<Element>
-    );
-    expect(isFullPageDisabled()).toBe(false);
-  });
-
-  it('uses the lower Safari threshold to avoid expensive full-page captures', () => {
-    const elements = new Array(SAFARI_FULL_PAGE_DISABLE_THRESHOLD).fill(
-      document.createElement('div')
-    );
-    vi.spyOn(document.body, 'querySelectorAll').mockReturnValue(
-      elements as unknown as NodeListOf<Element>
-    );
-    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/616.1.16 (KHTML, like Gecko) Version/26.4 Safari/616.1.16'
-    );
-
-    expect(isFullPageDisabled()).toBe(true);
-  });
-
-  it('keeps Chromium on the higher full-page threshold', () => {
-    const elements = new Array(SAFARI_FULL_PAGE_DISABLE_THRESHOLD).fill(
-      document.createElement('div')
-    );
-    vi.spyOn(document.body, 'querySelectorAll').mockReturnValue(
-      elements as unknown as NodeListOf<Element>
-    );
-    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
-    );
-
-    expect(isFullPageDisabled()).toBe(false);
-  });
-});
-
-describe('browser-specific full-page thresholds', () => {
-  it('detects Safari without matching Chrome-style user agents', () => {
-    expect(
-      isSafariBrowser(
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/616.1.16 (KHTML, like Gecko) Version/26.4 Safari/616.1.16'
-      )
-    ).toBe(true);
-    expect(
-      isSafariBrowser(
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
-      )
-    ).toBe(false);
-  });
-
-  it('returns the Safari complexity threshold for Safari only', () => {
-    expect(
-      getFullPageDisableThreshold(
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/616.1.16 (KHTML, like Gecko) Version/26.4 Safari/616.1.16'
-      )
-    ).toBe(SAFARI_FULL_PAGE_DISABLE_THRESHOLD);
-    expect(
-      getFullPageDisableThreshold(
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
-      )
-    ).toBe(FULL_PAGE_DISABLE_THRESHOLD);
-  });
-});
-
-describe('cropScreenshot', () => {
-  it('is exported from screenshot module', () => {
-    expect(typeof cropScreenshot).toBe('function');
+  it.each([
+    ['Version/26.4 Safari/616.1.16', 3000],
+    ['Chrome/124.0.0.0 Safari/537.36', 10000],
+    ['CriOS/123.0 Mobile/15E148 Safari/604.1', 10000],
+    ['FxiOS/125.0 Mobile/15E148 Safari/605.1', 10000],
+    ['Firefox/125.0', 10000],
+  ] as const)('disables %s at %i nodes', (browser, limit) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 ' + browser);
+    const nodes = vi.spyOn(document.body, 'querySelectorAll');
+    for (const count of [limit - 1, limit, limit + 1]) {
+      nodes.mockReturnValue(
+        new Array(count).fill(document.createElement('div')) as unknown as NodeListOf<Element>
+      );
+      expect(isFullPageDisabled()).toBe(count >= limit);
+    }
   });
 });
 

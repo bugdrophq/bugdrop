@@ -12,7 +12,6 @@ import {
 import { resolveAccentColor } from '../defaults';
 import { isBugDropOwnedNode } from './owned-roots';
 import { renderArea } from './area-capture-scroll';
-export { cropScreenshot } from './crop-screenshot';
 export { beginViewportCapture } from './viewport-capture';
 
 declare const __BUGDROP_ENABLE_TEST_HOOKS__: boolean;
@@ -20,8 +19,8 @@ declare const __BUGDROP_ENABLE_TEST_HOOKS__: boolean;
 const DOM_COMPLEXITY_THRESHOLD = 3_000;
 const TRANSPARENT_IMAGE_PLACEHOLDER =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
-export const FULL_PAGE_DISABLE_THRESHOLD = 10_000;
-export const SAFARI_FULL_PAGE_DISABLE_THRESHOLD = DOM_COMPLEXITY_THRESHOLD;
+const FULL_PAGE_DISABLE_THRESHOLD = 10_000;
+const SAFARI_FULL_PAGE_DISABLE_THRESHOLD = DOM_COMPLEXITY_THRESHOLD;
 
 export interface CaptureScreenshotOptions {
   highlightElement?: Element;
@@ -52,20 +51,20 @@ export function isFullPageDisabled(): boolean {
   return getDomNodeCount() >= getFullPageDisableThreshold();
 }
 
-export function getFullPageDisableThreshold(userAgent = navigator.userAgent): number {
+function getFullPageDisableThreshold(userAgent = navigator.userAgent): number {
   return isSafariBrowser(userAgent)
     ? SAFARI_FULL_PAGE_DISABLE_THRESHOLD
     : FULL_PAGE_DISABLE_THRESHOLD;
 }
 
-export function isSafariBrowser(userAgent = navigator.userAgent): boolean {
+function isSafariBrowser(userAgent = navigator.userAgent): boolean {
   return (
     /Safari\//.test(userAgent) &&
     !/(Chrome|Chromium|CriOS|FxiOS|Edg|EdgiOS|OPR|Opera)\//.test(userAgent)
   );
 }
 
-export function getPixelRatio(isFullPage: boolean, screenshotScale?: number): number {
+function getPixelRatio(isFullPage: boolean, screenshotScale?: number): number {
   if (isFullPage && getDomNodeCount() > DOM_COMPLEXITY_THRESHOLD) {
     return 1;
   }

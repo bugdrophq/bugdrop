@@ -2,23 +2,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   applyMaskToImage,
-  collectMaskRects,
-  createRedactionPlan,
   createRedactionSnapshot,
   MaskApplicationError,
   summarizeRedactionSnapshot,
-  translateMaskRect,
 } from '../src/widget/mask';
 
+function snapshotRects(root: Element) {
+  return createRedactionSnapshot(root).targets.map(target => target.rect);
+}
+
 describe('mask module exports', () => {
-  it('exports collectMaskRects', () => {
-    expect(typeof collectMaskRects).toBe('function');
-  });
-
-  it('exports createRedactionPlan', () => {
-    expect(typeof createRedactionPlan).toBe('function');
-  });
-
   it('exports createRedactionSnapshot', () => {
     expect(typeof createRedactionSnapshot).toBe('function');
   });
@@ -46,7 +39,7 @@ function withRect(el: HTMLElement, x: number, y: number, w: number, h: number): 
   return el;
 }
 
-describe('collectMaskRects — explicit attribute', () => {
+describe('snapshotRects — explicit attribute', () => {
   beforeEach(() => {
     document.body.replaceChildren();
     Object.defineProperty(window, 'scrollX', { value: 0, configurable: true });
@@ -54,7 +47,7 @@ describe('collectMaskRects — explicit attribute', () => {
   });
 
   it('returns empty array for clean DOM', () => {
-    expect(collectMaskRects(document.body)).toEqual([]);
+    expect(snapshotRects(document.body)).toEqual([]);
   });
 
   it('does not inspect BugDrop-owned light or shadow DOM', () => {
@@ -68,7 +61,7 @@ describe('collectMaskRects — explicit attribute', () => {
     owned.attachShadow({ mode: 'open' }).appendChild(shadowInput);
     document.body.appendChild(owned);
 
-    expect(collectMaskRects(document.body)).toEqual([]);
+    expect(snapshotRects(document.body)).toEqual([]);
     expect(createRedactionSnapshot(owned).redactionCount).toBe(0);
   });
 
@@ -77,8 +70,8 @@ describe('collectMaskRects — explicit attribute', () => {
     div.setAttribute('data-bugdrop-mask', '');
     document.body.appendChild(div);
 
-    expect(collectMaskRects(document.body)).toEqual([{ x: 10, y: 20, w: 100, h: 50 }]);
-    expect(createRedactionPlan(document.body).targets).toMatchObject([
+    expect(snapshotRects(document.body)).toEqual([{ x: 10, y: 20, w: 100, h: 50 }]);
+    expect(createRedactionSnapshot(document.body).targets).toMatchObject([
       {
         element: div,
         rect: { x: 10, y: 20, w: 100, h: 50 },
@@ -95,14 +88,14 @@ describe('collectMaskRects — explicit attribute', () => {
     b.setAttribute('data-bugdrop-mask', '');
     document.body.append(a, b);
 
-    expect(collectMaskRects(document.body)).toEqual([
+    expect(snapshotRects(document.body)).toEqual([
       { x: 0, y: 0, w: 50, h: 50 },
       { x: 100, y: 0, w: 50, h: 50 },
     ]);
   });
 });
 
-describe('collectMaskRects — built-in defaults', () => {
+describe('snapshotRects — built-in defaults', () => {
   beforeEach(() => {
     document.body.replaceChildren();
   });
@@ -112,8 +105,8 @@ describe('collectMaskRects — built-in defaults', () => {
     input.type = 'password';
     document.body.appendChild(input);
 
-    expect(collectMaskRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 30 }]);
-    expect(createRedactionPlan(document.body).targets).toMatchObject([
+    expect(snapshotRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 30 }]);
+    expect(createRedactionSnapshot(document.body).targets).toMatchObject([
       {
         element: input,
         rect: { x: 0, y: 0, w: 200, h: 30 },
@@ -132,7 +125,7 @@ describe('collectMaskRects — built-in defaults', () => {
     ccExp.setAttribute('autocomplete', 'cc-exp');
     document.body.append(ccNumber, ccCsc, ccExp);
 
-    const rects = collectMaskRects(document.body);
+    const rects = snapshotRects(document.body);
     expect(rects).toHaveLength(3);
     expect(rects).toContainEqual({ x: 0, y: 0, w: 200, h: 30 });
     expect(rects).toContainEqual({ x: 0, y: 40, w: 80, h: 30 });
@@ -145,11 +138,11 @@ describe('collectMaskRects — built-in defaults', () => {
     input.setAttribute('data-bugdrop-mask', '');
     document.body.appendChild(input);
 
-    expect(collectMaskRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 30 }]);
+    expect(snapshotRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 30 }]);
   });
 });
 
-describe('collectMaskRects — nesting and scoping', () => {
+describe('snapshotRects — nesting and scoping', () => {
   beforeEach(() => {
     document.body.replaceChildren();
   });
@@ -162,7 +155,7 @@ describe('collectMaskRects — nesting and scoping', () => {
     parent.appendChild(child);
     document.body.appendChild(parent);
 
-    expect(collectMaskRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 100 }]);
+    expect(snapshotRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 100 }]);
   });
 
   it('does not separately mask password input nested inside masked ancestor', () => {
@@ -173,7 +166,7 @@ describe('collectMaskRects — nesting and scoping', () => {
     parent.appendChild(password);
     document.body.appendChild(parent);
 
-    expect(collectMaskRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 100 }]);
+    expect(snapshotRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 100 }]);
   });
 
   it('returns rects for descendant masks of an unmasked parent', () => {
@@ -185,7 +178,7 @@ describe('collectMaskRects — nesting and scoping', () => {
     parent.append(a, b);
     document.body.appendChild(parent);
 
-    expect(collectMaskRects(document.body)).toEqual([
+    expect(snapshotRects(document.body)).toEqual([
       { x: 10, y: 10, w: 50, h: 20 },
       { x: 100, y: 10, w: 50, h: 20 },
     ]);
@@ -200,7 +193,7 @@ describe('collectMaskRects — nesting and scoping', () => {
     outside.setAttribute('data-bugdrop-mask', '');
     document.body.append(target, outside);
 
-    expect(collectMaskRects(target)).toEqual([{ x: 10, y: 10, w: 50, h: 20 }]);
+    expect(snapshotRects(target)).toEqual([{ x: 10, y: 10, w: 50, h: 20 }]);
   });
 
   it('root inclusion: returns a rect when root itself is masked', () => {
@@ -208,7 +201,7 @@ describe('collectMaskRects — nesting and scoping', () => {
     root.setAttribute('data-bugdrop-mask', '');
     document.body.appendChild(root);
 
-    expect(collectMaskRects(root)).toEqual([{ x: 0, y: 0, w: 200, h: 100 }]);
+    expect(snapshotRects(root)).toEqual([{ x: 0, y: 0, w: 200, h: 100 }]);
   });
 
   it('root inclusion: returns a rect when root is a built-in default (password input)', () => {
@@ -216,7 +209,7 @@ describe('collectMaskRects — nesting and scoping', () => {
     input.type = 'password';
     document.body.appendChild(input);
 
-    expect(collectMaskRects(input)).toEqual([{ x: 0, y: 0, w: 200, h: 30 }]);
+    expect(snapshotRects(input)).toEqual([{ x: 0, y: 0, w: 200, h: 30 }]);
   });
 
   it('traverses open shadow DOM redaction targets from a host element', () => {
@@ -227,8 +220,8 @@ describe('collectMaskRects — nesting and scoping', () => {
     shadow.appendChild(privateField);
     document.body.appendChild(host);
 
-    expect(collectMaskRects(document.body)).toEqual([{ x: 10, y: 10, w: 50, h: 20 }]);
-    expect(createRedactionPlan(document.body).targets).toMatchObject([
+    expect(snapshotRects(document.body)).toEqual([{ x: 10, y: 10, w: 50, h: 20 }]);
+    expect(createRedactionSnapshot(document.body).targets).toMatchObject([
       {
         element: privateField,
         rect: { x: 10, y: 10, w: 50, h: 20 },
@@ -247,7 +240,7 @@ describe('collectMaskRects — nesting and scoping', () => {
     shadow.appendChild(privateField);
     document.body.appendChild(host);
 
-    expect(collectMaskRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 100 }]);
+    expect(snapshotRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 100 }]);
   });
 
   it('does not traverse iframe document redaction targets', () => {
@@ -262,7 +255,7 @@ describe('collectMaskRects — nesting and scoping', () => {
     });
     document.body.appendChild(iframe);
 
-    expect(createRedactionPlan(document.body).targets).toEqual([]);
+    expect(createRedactionSnapshot(document.body).targets).toEqual([]);
   });
 
   it('masks a marked iframe container without inspecting iframe contents', () => {
@@ -270,7 +263,7 @@ describe('collectMaskRects — nesting and scoping', () => {
     iframe.setAttribute('data-bugdrop-mask', '');
     document.body.appendChild(iframe);
 
-    expect(collectMaskRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 100 }]);
+    expect(snapshotRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 100 }]);
     expect(createRedactionSnapshot(document.body).unsupportedSurfaces).toMatchObject([
       {
         tagName: 'IFRAME',
@@ -289,7 +282,7 @@ describe('collectMaskRects — nesting and scoping', () => {
     media.setAttribute('data-bugdrop-mask', '');
     document.body.appendChild(media);
 
-    expect(collectMaskRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 100 }]);
+    expect(snapshotRects(document.body)).toEqual([{ x: 0, y: 0, w: 200, h: 100 }]);
     expect(createRedactionSnapshot(document.body).unsupportedSurfaces).toMatchObject([
       {
         tagName: tagName.toUpperCase(),
@@ -367,12 +360,12 @@ describe('collectMaskRects — nesting and scoping', () => {
       const media = withRect(document.createElement(tagName), 0, 0, 200, 100);
       document.body.appendChild(media);
 
-      expect(collectMaskRects(document.body)).toEqual([]);
+      expect(snapshotRects(document.body)).toEqual([]);
     }
   );
 });
 
-describe('collectMaskRects — coordinates and visibility', () => {
+describe('snapshotRects — coordinates and visibility', () => {
   beforeEach(() => {
     document.body.replaceChildren();
     Object.defineProperty(window, 'scrollX', { value: 0, configurable: true });
@@ -387,7 +380,7 @@ describe('collectMaskRects — coordinates and visibility', () => {
     div.setAttribute('data-bugdrop-mask', '');
     document.body.appendChild(div);
 
-    expect(collectMaskRects(document.body)).toEqual([{ x: 60, y: 220, w: 100, h: 50 }]);
+    expect(snapshotRects(document.body)).toEqual([{ x: 60, y: 220, w: 100, h: 50 }]);
   });
 
   it('skips elements with zero getBoundingClientRect()', () => {
@@ -395,7 +388,7 @@ describe('collectMaskRects — coordinates and visibility', () => {
     div.setAttribute('data-bugdrop-mask', '');
     document.body.appendChild(div);
 
-    expect(collectMaskRects(document.body)).toEqual([]);
+    expect(snapshotRects(document.body)).toEqual([]);
   });
 
   it('includes visibility:hidden elements (defense in depth)', () => {
@@ -404,7 +397,7 @@ describe('collectMaskRects — coordinates and visibility', () => {
     div.style.visibility = 'hidden';
     document.body.appendChild(div);
 
-    expect(collectMaskRects(document.body)).toEqual([{ x: 10, y: 20, w: 100, h: 50 }]);
+    expect(snapshotRects(document.body)).toEqual([{ x: 10, y: 20, w: 100, h: 50 }]);
   });
 
   it('includes opacity:0 elements (defense in depth)', () => {
@@ -413,7 +406,7 @@ describe('collectMaskRects — coordinates and visibility', () => {
     div.style.opacity = '0';
     document.body.appendChild(div);
 
-    expect(collectMaskRects(document.body)).toEqual([{ x: 10, y: 20, w: 100, h: 50 }]);
+    expect(snapshotRects(document.body)).toEqual([{ x: 10, y: 20, w: 100, h: 50 }]);
   });
 
   it('creates an immutable snapshot with target count and unsupported surface metadata', () => {
@@ -451,47 +444,6 @@ describe('collectMaskRects — coordinates and visibility', () => {
 
     expect(snapshot.targets[0].rect.y).toBeCloseTo(rect.top + window.scrollY);
     expect(snapshot.targets[0].rect.h).toBeGreaterThan(0);
-  });
-});
-
-describe('translateMaskRect', () => {
-  it('scales a rect by pixelRatio with no origin offset', () => {
-    expect(
-      translateMaskRect({ x: 10, y: 20, w: 100, h: 50 }, 2, { x: 0, y: 0 }, 1000, 1000)
-    ).toEqual({ x: 19, y: 39, w: 202, h: 102 });
-  });
-
-  it('subtracts originOffset before scaling', () => {
-    expect(
-      translateMaskRect({ x: 110, y: 220, w: 100, h: 50 }, 2, { x: 100, y: 200 }, 1000, 1000)
-    ).toEqual({ x: 19, y: 39, w: 202, h: 102 });
-  });
-
-  it('translates snapshot rectangles into selected-area image coordinates', () => {
-    expect(
-      translateMaskRect({ x: 120, y: 240, w: 40, h: 20 }, 2, { x: 100, y: 200 }, 300, 200)
-    ).toEqual({ x: 39, y: 79, w: 82, h: 42 });
-  });
-
-  it('clips a rect that overflows the canvas on the right and bottom', () => {
-    expect(translateMaskRect({ x: 90, y: 90, w: 30, h: 30 }, 1, { x: 0, y: 0 }, 100, 100)).toEqual({
-      x: 89,
-      y: 89,
-      w: 11,
-      h: 11,
-    });
-  });
-
-  it('clips a rect that starts to the left and above the canvas', () => {
-    expect(
-      translateMaskRect({ x: -10, y: -20, w: 30, h: 50 }, 1, { x: 0, y: 0 }, 100, 100)
-    ).toEqual({ x: 0, y: 0, w: 21, h: 31 });
-  });
-
-  it('returns a non-positive size when fully outside the canvas', () => {
-    const out = translateMaskRect({ x: 1000, y: 1000, w: 50, h: 50 }, 1, { x: 0, y: 0 }, 100, 100);
-    expect(out.w).toBeLessThanOrEqual(0);
-    expect(out.h).toBeLessThanOrEqual(0);
   });
 });
 
@@ -581,6 +533,25 @@ describe('applyMaskToImage', () => {
     (window as unknown as { Image: unknown }).Image = OriginalImage;
     vi.restoreAllMocks();
   });
+
+  it.each([
+    [[10, 20, 30, 10], 2, [0, 0], [19, 39, 62, 22]],
+    [[110, 220, 30, 10], 2, [100, 200], [19, 39, 62, 22]],
+    [[120, 240, 40, 20], 2, [100, 200], [39, 79, 82, 21]],
+    [[190, 90, 30, 30], 1, [0, 0], [189, 89, 11, 11]],
+    [[-10, -20, 30, 50], 1, [0, 0], [0, 0, 21, 31]],
+    [[0, 0, 200, 100], 1, [0, 0], [0, 0, 200, 100]],
+  ] as const)(
+    'paints %j with scale %i and crop offset %j',
+    async ([x, y, w, h], ratio, [left, top], painted) => {
+      await applyMaskToImage('data:image/png;base64,test', [{ x, y, w, h }], ratio, {
+        x: left,
+        y: top,
+      });
+      expect(ctx.fillStyle).toBe('#000');
+      expect(ctx.fillRect).toHaveBeenCalledExactlyOnceWith(...painted);
+    }
+  );
 
   it('paints rects at translated coords (scales by pixelRatio)', async () => {
     // FakeImage: naturalWidth=200, naturalHeight=100 → canvas is 200×100
