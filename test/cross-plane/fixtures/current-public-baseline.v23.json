@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 23,
+  "description": "Internalize screenshot decisions and mask geometry, retire unused wrappers and the unused crop module. Sorted path + NUL + bytes + NUL.",
+  "fileCount": 161,
+  "sha256": "0a0763eddd86e7c40bea4f10ff0444703b8fe3bcc14941f5afe634c2f9c06d93",
+  "approvedDelta": {
+    "previousBaseline": "current-public-baseline.v22.json",
+    "previousSha256": "0b42dcde09f3a49c22bbc6a2fb9ae7ca1de9a32993504a0133fb74139d20413e",
+    "baseCommit": "8fcb327529b48cb76cad78570d72ba1c0aef996a",
+    "changedPublicSources": [
+      "src/widget/crop-screenshot.ts",
+      "src/widget/mask.ts",
+      "src/widget/screenshot-size.ts",
+      "src/widget/screenshot.ts"
+    ],
+    "reason": "Internalize screenshot decisions and mask geometry, retire unused wrappers and the unused crop module."
+  }
+}

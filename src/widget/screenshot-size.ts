@@ -3,7 +3,7 @@ const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
 const TARGET_SIZE_RATIO = 0.9;
 const MAX_RESIZE_ATTEMPTS = 8;
 
-export function getBase64DataUrlByteLength(dataUrl: string): number | null {
+function getBase64DataUrlByteLength(dataUrl: string): number | null {
   const match = /^data:[^;,]+;base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl);
   if (!match) return null;
 

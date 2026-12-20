@@ -23,6 +23,7 @@ import informalGerman from './fixtures/current-public-baseline.v19.json';
 import svgCapture from './fixtures/current-public-baseline.v20.json';
 import workerExports from './fixtures/current-public-baseline.v21.json';
 import widgetFlow from './fixtures/current-public-baseline.v22.json';
+import screenshotExports from './fixtures/current-public-baseline.v23.json';
 
 function isPublicPath(path: string): boolean {
   return (
@@ -343,19 +344,38 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
     );
   }, 30_000);
 
+  it('pins the reviewed v22 source tree and its exact public changes', () => {
+    const commit = screenshotExports.approvedDelta.baseCommit;
+    expect(commit).toBe('8fcb327529b48cb76cad78570d72ba1c0aef996a');
+    expect(screenshotExports.approvedDelta.previousBaseline).toBe(
+      'current-public-baseline.v22.json'
+    );
+    expect(screenshotExports.approvedDelta.previousSha256).toBe(widgetFlow.sha256);
+    const paths = publicFilesAt(commit);
+    expect(publicChangesAt(widgetFlow.approvedDelta.baseCommit, commit)).toEqual(
+      widgetFlow.approvedDelta.changedPublicSources
+    );
+    expect(paths.length).toBe(widgetFlow.fileCount);
+    expect(fingerprint(paths, path => execFileSync('git', ['show', `${commit}:${path}`]))).toBe(
+      widgetFlow.sha256
+    );
+  }, 30_000);
+
   it('limits the latest change to its declared public source delta', () => {
     const paths = publicFiles();
-    const base = widgetFlow.approvedDelta.baseCommit;
+    const base = screenshotExports.approvedDelta.baseCommit;
     const prior = publicFilesAt(base);
     const changed = paths.filter(
       path =>
         !prior.includes(path) ||
         !readFileSync(path).equals(execFileSync('git', ['show', `${base}:${path}`]))
     );
-    expect(changed).toEqual(widgetFlow.approvedDelta.changedPublicSources);
-    expect(prior.filter(path => !paths.includes(path))).toEqual([]);
-    expect(paths.length).toBe(widgetFlow.fileCount);
-    expect(fingerprint(paths, readFileSync)).toBe(widgetFlow.sha256);
+    expect([...changed, ...prior.filter(path => !paths.includes(path))].sort()).toEqual(
+      screenshotExports.approvedDelta.changedPublicSources
+    );
+    expect(prior.filter(path => !paths.includes(path))).toEqual(['src/widget/crop-screenshot.ts']);
+    expect(paths.length).toBe(screenshotExports.fileCount);
+    expect(fingerprint(paths, readFileSync)).toBe(screenshotExports.sha256);
   }, 30_000);
 
   it.each([
@@ -378,6 +398,6 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
       const bytes = readFileSync(path);
       return path === target ? Buffer.concat([bytes, Buffer.from('\nMANAGED_MUTATION')]) : bytes;
     });
-    expect(hash).not.toBe(widgetFlow.sha256);
+    expect(hash).not.toBe(screenshotExports.sha256);
   });
 });

@@ -104,14 +104,6 @@ export function createRedactionSnapshot(root: Element): RedactionSnapshot {
   };
 }
 
-export function createRedactionPlan(root: Element): RedactionSnapshot {
-  return createRedactionSnapshot(root);
-}
-
-export function collectMaskRects(root: Element): MaskRect[] {
-  return createRedactionSnapshot(root).targets.map(target => target.rect);
-}
-
 export function countMaskRects(root: Element = document.body, area?: DOMRect): number {
   const rects = createRedactionSnapshot(root).targets.map(target => target.rect);
   if (!area) return rects.length;
@@ -238,7 +230,7 @@ function walkOpenShadowUnsupportedSurfaces(
   }
 }
 
-export function translateMaskRect(
+function translateMaskRect(
   rect: MaskRect,
   pixelRatio: number,
   originOffset: { x: number; y: number },

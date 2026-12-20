@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { constrainScreenshotSize, getBase64DataUrlByteLength } from '../src/widget/screenshot-size';
+import { constrainScreenshotSize } from '../src/widget/screenshot-size';
 
 function dataUrlWithBytes(byteLength: number): string {
   return `data:image/png;base64,${Buffer.alloc(byteLength).toString('base64')}`;
@@ -30,8 +30,18 @@ describe('screenshot size constraint', () => {
     vi.restoreAllMocks();
   });
 
-  it('calculates decoded byte length for padded base64 data URLs', () => {
-    expect(getBase64DataUrlByteLength(dataUrlWithBytes(7))).toBe(7);
+  it.each([7, 8, 9])('resizes %i decoded bytes only above the limit', async size => {
+    const data = dataUrlWithBytes(size);
+    const reduced = dataUrlWithBytes(3);
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage,
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(reduced);
+    await expect(constrainScreenshotSize(data, size)).resolves.toBe(data);
+    expect(drawImage).not.toHaveBeenCalled();
+    await expect(constrainScreenshotSize(data, size - 1)).resolves.toBe(reduced);
+    expect(drawImage).toHaveBeenCalledOnce();
   });
 
   it('leaves screenshots below the limit byte-for-byte unchanged', async () => {
@@ -52,7 +62,7 @@ describe('screenshot size constraint', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(resized);
 
     await expect(constrainScreenshotSize(oversized, 5_000)).resolves.toBe(resized);
-    expect(getBase64DataUrlByteLength(resized)).toBeLessThanOrEqual(5_000);
+    expect(Buffer.from(resized.split(',')[1], 'base64').byteLength).toBeLessThanOrEqual(5_000);
     expect(drawImage).toHaveBeenCalledOnce();
     expect(drawImage.mock.calls[0]?.slice(1)).toEqual([0, 0, 2_529, 6_798]);
   });
