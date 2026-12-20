@@ -40,10 +40,26 @@ test('a test-only export fails even on the base and with local hooks absent', t 
     KNIP_HEAD: undefined,
   };
   const git = (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim();
-  for (const path of execFileSync('git', ['ls-files', '-z'], { env, encoding: 'utf8' })
-    .split('\0')
-    .filter(Boolean)) {
-    // An unstaged deletion is still in the index. Copy only files present on disk.
+  // Copy live sources even before an add or rename is staged. Leave unrelated
+  // untracked files and ignored build outputs outside this fixture.
+  const paths = (...args) =>
+    execFileSync('git', ['ls-files', '-z', ...args], { env, encoding: 'utf8' })
+      .split('\0')
+      .filter(Boolean);
+  const additions = paths(
+    '--others',
+    '--exclude-standard',
+    '--',
+    '*.[cm]js',
+    '*.[cm]ts',
+    '*.ts',
+    '*.tsx',
+    '*.js',
+    '*.jsx',
+    '*.json',
+    '*.jsonc'
+  );
+  for (const path of [...paths('--cached'), ...additions]) {
     if (lstatSync(path, { throwIfNoEntry: false })?.isFile()) cpSync(path, join(cwd, path));
   }
   git('init', '-q', '-b', 'main');
