@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 21,
+  "description": "Narrow internal Worker exports and move test token creation out of runtime code. Sorted path + NUL + bytes + NUL.",
+  "fileCount": 162,
+  "sha256": "8834daba9411ea3a9191c29cd1df1552e23c4033cfefcee36d3a4321b10eda95",
+  "approvedDelta": {
+    "previousBaseline": "current-public-baseline.v20.json",
+    "previousSha256": "64812d258072208cfdaecb729555dbf7450d8751293298a055597297ca9d5110",
+    "baseCommit": "f5611f31d87f38ddd8f211073da19f4be0c60762",
+    "changedPublicSources": [
+      "src/app-version.ts",
+      "src/defaults.ts",
+      "src/lib/authToken.ts",
+      "src/lib/feedback-counter.ts"
+    ],
+    "reason": "Narrow internal Worker exports and move test token creation out of runtime code."
+  }
+}

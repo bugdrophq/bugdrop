@@ -2,10 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/types';
 import {
   FeedbackCounter,
-  getFeedbackCountBaseline,
   getPublicFeedbackCount,
-  isExcludedFromFeedbackCount,
-  roundFeedbackCount,
   scheduleSuccessfulFeedbackCount,
 } from '../src/lib/feedback-counter';
 
@@ -55,13 +52,16 @@ describe('anonymous feedback counter', () => {
     expect(values.get('total')).toBe(3117);
   });
 
-  it('publishes only a rounded-down bucket', async () => {
-    const fetch = vi.fn().mockResolvedValue(Response.json({ total: 3199 }));
+  it.each([
+    [3199, 3100],
+    [3200, 3200],
+    [3201, 3200],
+  ])('publishes %d in bucket %d', async (total, expected) => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({ total }));
     const env = { ...baseEnv, FEEDBACK_COUNTER: createNamespace(fetch) };
 
-    await expect(getPublicFeedbackCount(env)).resolves.toBe(3100);
+    await expect(getPublicFeedbackCount(env)).resolves.toBe(expected);
     expect(fetch).toHaveBeenCalledWith('https://feedback-counter/total');
-    expect(roundFeedbackCount(3200)).toBe(3200);
   });
 
   it('uses a rounded baseline when the binding is intentionally absent', async () => {
@@ -71,16 +71,27 @@ describe('anonymous feedback counter', () => {
     await expect(getPublicFeedbackCount(baseEnv)).resolves.toBeNull();
   });
 
-  it('excludes configured first-party owners without persisting repository identity', () => {
+  it('excludes configured first-party owners from scheduled increments', async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({ total: 1 }));
+    const waitUntil = vi.fn();
+    const context = { executionCtx: { waitUntil } };
     const env = {
       ...baseEnv,
+      FEEDBACK_COUNTER: createNamespace(fetch),
       FEEDBACK_COUNT_EXCLUDED_OWNERS: 'mean-weasel, NeonWatty, bugdrophq',
     };
-
-    expect(isExcludedFromFeedbackCount(env, 'mean-weasel/bugdrop')).toBe(true);
-    expect(isExcludedFromFeedbackCount(env, 'neonwatty/test-repo')).toBe(true);
-    expect(isExcludedFromFeedbackCount(env, 'bugdrophq/bugdrop-widget-test')).toBe(true);
-    expect(isExcludedFromFeedbackCount(env, 'external/app')).toBe(false);
+    for (const repo of [
+      'mean-weasel/bugdrop',
+      'neonwatty/test-repo',
+      'bugdrophq/bugdrop-widget-test',
+    ])
+      scheduleSuccessfulFeedbackCount(env, repo, context);
+    expect(waitUntil).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    scheduleSuccessfulFeedbackCount(env, 'external/app', context);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+    await waitUntil.mock.calls[0][0];
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('isolates counter failures from successful feedback responses', async () => {
@@ -556,8 +567,13 @@ describe('anonymous feedback counter', () => {
     ['invalid', 0],
     ['3116issues', 0],
     ['-1', 0],
-  ])('normalizes baseline %s to %d', (value, expected) => {
-    expect(getFeedbackCountBaseline({ ...baseEnv, FEEDBACK_COUNT_BASELINE: value })).toBe(expected);
+  ])('normalizes baseline %s to %d', async (value, expected) => {
+    const counter = new FeedbackCounter(createState(new Map()), {
+      ...baseEnv,
+      FEEDBACK_COUNT_BASELINE: value,
+    });
+    const result = await counter.fetch(new Request('https://feedback-counter/total'));
+    expect(await result.json()).toEqual({ total: expected });
   });
 });
 

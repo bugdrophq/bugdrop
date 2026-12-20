@@ -1,4 +1,4 @@
-export const MAX_APP_VERSION_CHARS = 128;
+const MAX_APP_VERSION_CHARS = 128;
 
 export function parseAppVersion(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;

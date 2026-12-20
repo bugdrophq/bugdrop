@@ -173,18 +173,18 @@ export async function getPublicFeedbackCount(env: Env): Promise<number | null> {
   return roundFeedbackCount(body.total as number);
 }
 
-export function getFeedbackCountBaseline(env: Env): number {
+function getFeedbackCountBaseline(env: Env): number {
   const rawBaseline = env.FEEDBACK_COUNT_BASELINE ?? '0';
   if (!/^\d+$/.test(rawBaseline)) return 0;
   const baseline = Number.parseInt(rawBaseline, 10);
   return Number.isSafeInteger(baseline) && baseline >= 0 ? baseline : 0;
 }
 
-export function roundFeedbackCount(total: number): number {
+function roundFeedbackCount(total: number): number {
   return Math.floor(total / PUBLIC_BUCKET_SIZE) * PUBLIC_BUCKET_SIZE;
 }
 
-export function isExcludedFromFeedbackCount(env: Env, repo: string): boolean {
+function isExcludedFromFeedbackCount(env: Env, repo: string): boolean {
   const [owner] = repo.split('/');
   if (!owner) return true;
   const excludedOwners = new Set(
