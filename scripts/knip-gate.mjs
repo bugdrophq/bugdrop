@@ -1,19 +1,42 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
 function key({ kind, path, symbol, parent, members }) {
   assert.ok(kind && path && typeof symbol === 'string', 'Malformed Knip finding');
   return JSON.stringify([kind, path.replaceAll('\\', '/'), symbol, parent, members]);
 }
 
-export function changes(before, after) {
-  const remaining = new Map();
-  for (const finding of before) {
-    const id = key(finding);
-    if (!remaining.has(id)) remaining.set(id, []);
-    remaining.get(id).push(finding);
+// Requalify scope, reporting and scanner upgrades together with their regression tests.
+export function checkPolicy(read, files) {
+  for (const [file, expected] of [
+    ['knip.json', 'b1af85ac528f65c60e5ea370efab386cd672a922311594798be4ea8717a57e4a'],
+    ['scripts/knip-report.mjs', 'd3bf921e3ce7324033614768a02a8814b88257b9cc31a8f8f290cc62a19c63a7'],
+  ]) {
+    const hash = createHash('sha256').update(read(file).replaceAll('\r\n', '\n')).digest('hex');
+    assert.equal(hash, expected, 'Unreviewed Knip policy change: ' + file);
   }
-  const added = after.filter(finding => !remaining.get(key(finding))?.pop());
-  return { added, resolved: [...remaining.values()].flat() };
+  assert.ok(!('knip' in JSON.parse(read('package.json'))), 'Unexpected package Knip overrides');
+  for (const file of files) {
+    if (file === 'knip.json') continue;
+    assert.doesNotMatch(
+      file,
+      /^\.?knip(?:-suppressions(?:\.production)?\.json|(?:\.config)?\.(?:jsonc?|[cm]?[jt]s))$/i,
+      'Unexpected Knip configuration or suppression file: ' + file
+    );
+  }
+  const locked = JSON.parse(read('package-lock.json')).packages['node_modules/knip'].version;
+  assert.equal(locked, '6.55.0', 'Requalify the Knip version');
+  return locked;
+}
+
+export function requireClean(...reports) {
+  assert.deepEqual(
+    reports.map(report => report.profile),
+    ['standard', 'production'],
+    'Both Knip profiles are required'
+  );
+  for (const { profile, findings } of reports)
+    assert.equal(findings.length, 0, 'Knip ' + profile + ' must have zero findings');
 }
 
 // Cross-check the coverage reporter against the raw CLI, including its exit code.
@@ -50,25 +73,20 @@ export function readReport(profile, output, status, raw) {
   return report;
 }
 
-export function revisions(env, git) {
+export function candidateRevision(env, git) {
   const { KNIP_EVENT: event, KNIP_BASE: base, KNIP_HEAD: head } = env;
-  if (event === undefined) {
-    return {
-      base: git('merge-base', 'refs/remotes/origin/main', 'HEAD'),
-      head: git('rev-parse', 'HEAD'),
-    };
-  }
+  if (event === undefined) return git('rev-parse', 'HEAD');
   assert.match(base, /^[0-9a-f]{40}$/);
   assert.match(head, /^[0-9a-f]{40}$/);
   if (event === 'pull_request') {
     assert.equal(git('rev-parse', 'HEAD^1'), base, 'Unexpected integration base');
     assert.equal(git('rev-parse', 'HEAD^2'), head, 'Unexpected PR head');
-    return { base: git('merge-base', base, head), head };
+    return head;
   }
   assert.equal(event, 'merge_group');
   assert.equal(git('rev-parse', 'HEAD'), head, 'Unexpected queue candidate');
   assert.equal(git('merge-base', base, head), base, 'Queue base must be an ancestor');
-  return { base, head };
+  return head;
 }
 
 const workerRoles = ['ingress', 'delivery', 'consumer'];

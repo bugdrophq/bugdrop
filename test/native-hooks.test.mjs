@@ -13,9 +13,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { isolatedGitEnvironment } from '../scripts/isolated-git.mjs';
 
 const fixtureEnv = {
-  ...process.env,
+  ...isolatedGitEnvironment(),
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_CONFIG_COUNT: '0',
@@ -171,7 +172,11 @@ test('local bare remote only receives validated tips, including mixed updates', 
   assert.equal(log.split('Checking outgoing branch').length - 1, 1);
   git('push', 'remote.git', ':refs/heads/other', 'HEAD:refs/tags/sample');
   git('update-ref', '-d', 'refs/remotes/origin/main');
-  assert.match(run(hook, { input: input(before, 'a'), fail: true }), /fetch origin main/);
+  assert.match(run(hook, { input: input(before, 'a') }), /Checking outgoing branch/);
+  assert.match(
+    run(hook, { input: input(git('rev-parse', 'HEAD'), 'b'), fail: true }),
+    /blocked-unused/
+  );
   assert.deepEqual(
     readdirSync(join(dir, 'scratch')).filter(name => name.startsWith('bugdrop-')),
     []

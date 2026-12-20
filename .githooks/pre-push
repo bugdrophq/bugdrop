@@ -22,10 +22,6 @@ done
 if (( ${#tips[@]} == 0 )); then exit 0; fi
 
 root=$(git rev-parse --show-toplevel)
-if ! base=$(git rev-parse --verify refs/remotes/origin/main 2>/dev/null); then
-  echo 'Missing local main history. Run git fetch origin main before pushing.' >&2
-  exit 1
-fi
 temp=$(mktemp -d "${TMPDIR:-/tmp}/bugdrop-push.XXXXXXXX")
 trap 'rm -rf -- "$temp"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -39,15 +35,7 @@ for tip in "${tips[@]}"; do
   git clone -q --shared --no-checkout -- "$root" "$tree"
   (
     cd "$tree"
-    git update-ref refs/remotes/origin/main "$base"
     git checkout --quiet --detach "$tip"
-    if ! git merge-base HEAD refs/remotes/origin/main > /dev/null; then
-      echo 'Missing common history. Run git fetch origin main.' >&2
-      exit 1
-    fi
-    if (( $(git rev-list --count HEAD..refs/remotes/origin/main) > 10 )); then
-      echo 'Branch is over ten commits behind origin/main. Consider rebasing.' >&2
-    fi
     if ! npm ci --offline --ignore-scripts --include=dev; then
       echo 'Cannot install locked dependencies offline. Run npm ci for the outgoing revision.' >&2
       exit 1

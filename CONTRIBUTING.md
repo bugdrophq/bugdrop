@@ -37,10 +37,10 @@ installing hooks.
   `commitlint.config.cjs`.
 - Before push, Git checks each distinct outgoing branch tip in a disposable
   checkout with history. It installs the locked dependencies offline with
-  lifecycle scripts disabled, then runs both type checks, Vitest and
-  `npm run verify:unused`. Tag and deletion updates are skipped. Refresh
-  `origin/main` before pushing. For an offline cache miss, run `npm ci` on
-  the outgoing revision and follow the base-cache instructions below.
+  lifecycle scripts disabled, then runs the type checks, Vitest and
+  `npm run verify:unused`. Tag and deletion updates are skipped. For an
+  offline cache miss, run `npm ci` on the outgoing revision. Keep full Git
+  history for compatibility tests. The hook needs no remote tracking branch.
 
 ### Switching from Husky
 
@@ -132,21 +132,20 @@ Keep this library outside
 the public Worker, widget and npm package. Run the opt-in tests with
 `npx vitest run test/managed/opt-in`.
 
-Run `git fetch origin main` before local validation. `npm run verify:unused`
-checks your current files against the merge base of HEAD and origin/main.
-It runs in `npm run validate` and `make check`. Standard findings block the
-change. Production findings block it when their path, category, parent or
-symbol is new, even if the total is unchanged. Resolving a finding removes
-its allowance once the fix reaches the base. No baseline file needs updating.
+Run `npm run verify:unused` to enforce **zero findings in each mode**.
+It runs in `npm run validate`, `make check` and the native push hook.
+Local runs check your working tree. The hook checks outgoing commits.
+CI checks the exact PR head or queue candidate and validates the event
+history. No finding carries over from the base, even if it already exists
+on main. Keep the locked dependencies current with `npm ci`.
 
-PR CI compares the event head with its merge base. The queue checks the
-actual candidate against the queue base. Both cross-check JSON against the
-raw CLI. Keep the lockfile install current with `npm ci`. If the base uses
-a different lockfile, local verification needs its npm packages cached
-offline. Run `npm ci --ignore-scripts` in a separate checkout of the base
-to populate the cache. Missing history, incomplete reports, scanner version
-changes and edits to knip.json or the coverage reporter fail the comparison.
-Changes to analysis policy need a reviewed migration with before/after evidence.
+Each mode cross-checks the coverage report against the raw CLI. A failed
+or incomplete scan, missing required root or suppression file blocks the
+check. The two standard configuration hints for the public Worker and
+declarations are expected. Keep their production markers. When changing
+the scanner version, configuration or reporter, review both graphs and
+the failure controls before updating the policy pins in
+`scripts/knip-gate.mjs`.
 
 ## Pull Request Guidelines
 
