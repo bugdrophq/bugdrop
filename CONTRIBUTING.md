@@ -120,6 +120,14 @@ points and test consumers belong to standard analysis. Production still follows
 imports into shared local modules. Check the caller before removing an export
 that only tests import.
 
+Run `npm run build:managed:v2` to build the private Node-compatible ESM
+library in `dist/private/managed-v2/`. The outcomes entry supports current
+selection, peer envelope signing, scoped receipt handling and pending outcome
+consumption. Its production Knip root represents that build. It installs no
+route, peer, credentials or database connection. Keep this library outside
+the public Worker, widget and npm package. Run the opt-in tests with
+`npx vitest run test/managed/opt-in`.
+
 Run `git fetch origin main` before local validation. `npm run verify:unused`
 checks your current files against the merge base of HEAD and origin/main.
 It runs in `npm run validate` and `make check`. Standard findings block the

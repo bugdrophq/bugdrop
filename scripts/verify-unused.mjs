@@ -1,9 +1,17 @@
+import { createHash } from 'node:crypto';
+import { privateEntries } from './managed-v2-entries.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { checkWorkerRoots, changes, readReport, revisions } from './knip-gate.mjs';
+import {
+  checkPrivateRoots,
+  checkWorkerRoots,
+  changes,
+  readReport,
+  revisions,
+} from './knip-gate.mjs';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const { base, head } = revisions(process.env, git);
@@ -54,10 +62,20 @@ try {
   const reference = snapshot(base);
   const candidate = process.env.KNIP_EVENT === 'pull_request' ? snapshot(head) : current;
   console.log(`Unused gate: ${base} -> ${head} (${process.env.KNIP_EVENT ?? 'working tree'})`);
-  for (const file of ['knip.json', 'scripts/knip-report.mjs']) {
+  for (const file of ['scripts/knip-report.mjs']) {
     assert.ok(
       read(reference, file) === read(candidate, file),
       `Knip comparison policy changed: ${file}`
+    );
+  }
+  // The sole reviewed scope change adds the private outcome build.
+  const hash = cwd => createHash('sha256').update(read(cwd, 'knip.json')).digest('hex');
+  const migrating = hash(reference) !== hash(candidate);
+  if (migrating) {
+    assert.ok(
+      hash(reference) === '63535110138da671478f14f193bbd526486b4e3c7890acf3dcdf64f0d070318a' &&
+        hash(candidate) === '91c30135ddd63d8d57752912b307f2a71efa4cd668312c14cf681ce79b1dcae6',
+      'Knip comparison policy changed: knip.json'
     );
   }
   assert.ok(
@@ -67,6 +85,7 @@ try {
   const standard = scan(candidate, 'standard');
   const previous = scan(reference, 'production');
   const production = scan(candidate, 'production');
+  checkPrivateRoots(file => read(candidate, file), privateEntries, standard, production);
   checkWorkerRoots(file => read(candidate, file), standard, production);
   assert.equal(standard.version, production.version);
   assert.equal(
@@ -75,6 +94,25 @@ try {
     'Knip version changed. Requalify the comparison.'
   );
   const { added, resolved } = changes(previous.findings, production.findings);
+  if (migrating) {
+    const expected = [
+      ...[
+        'current-adapter',
+        'current-control',
+        'current-selection',
+        'current-validation',
+        'outcome-command',
+        'outcome-consumer',
+        'outcome-dispatcher',
+        'outcome-sql',
+      ].map(name => ['files', name + '.ts', '']),
+      ...['registered', 'current', 'identity'].map(name => ['exports', 'verifier.ts', name]),
+      ['exports', 'pending-work.ts', 'PendingWork'],
+      ['types', 'pending-work.ts', 'OriginalDelivery'],
+      ['types', 'pending-work.ts', 'PendingCommand'],
+    ].map(([kind, file, symbol]) => ({ kind, path: 'src/managed/opt-in/' + file, symbol }));
+    assert.deepEqual(changes(expected, resolved), { added: [], resolved: [] });
+  }
   console.log(
     `Production findings: ${added.length} new, ${resolved.length} resolved, ${production.findings.length} remaining`
   );

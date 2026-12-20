@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkWorkerRoots, changes, readReport, revisions } from '../scripts/knip-gate.mjs';
+import { privateEntries } from '../scripts/managed-v2-entries.mjs';
+import {
+  checkPrivateRoots,
+  checkWorkerRoots,
+  changes,
+  readReport,
+  revisions,
+} from '../scripts/knip-gate.mjs';
 
 const item = { kind: 'exports', path: 'src/x.ts', symbol: 'x', parent: 'X' };
 
@@ -103,6 +110,30 @@ test('each managed manifest must have its own marked and reachable target', () =
     );
     assert.throws(
       () => checkWorkerRoots(read, { sources }, { sources: sources.filter(p => p !== sources[i]) }),
+      /coverage/
+    );
+  }
+});
+
+test('private builds must match their marked and reachable roots in both profiles', () => {
+  const sources = Object.values(privateEntries);
+  const config = () => JSON.stringify({ entry: sources.map(path => path + '!') });
+  checkPrivateRoots(config, privateEntries, { sources }, { sources });
+  assert.throws(() => checkPrivateRoots(config, {}, { sources }));
+  for (const path of sources) {
+    assert.throws(
+      () =>
+        checkPrivateRoots(() => config().replace(path + '!', path), privateEntries, { sources }),
+      /entry/
+    );
+    assert.throws(
+      () =>
+        checkPrivateRoots(
+          config,
+          privateEntries,
+          { sources },
+          { sources: sources.filter(file => file !== path) }
+        ),
       /coverage/
     );
   }

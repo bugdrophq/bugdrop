@@ -85,3 +85,13 @@ export function checkWorkerRoots(read, ...reports) {
     }
   }
 }
+
+export function checkPrivateRoots(read, entries, ...reports) {
+  const { entry } = JSON.parse(read('knip.json'));
+  assert.deepEqual(entries, { outcomes: 'src/managed/opt-in/outcomes-entry.ts' });
+  for (const path of Object.values(entries)) {
+    assert.ok(entry.includes(path + '!'), 'Missing private production entry for ' + path);
+    for (const report of reports)
+      assert.ok(report.sources.includes(path), 'Missing private coverage for ' + path);
+  }
+}

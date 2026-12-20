@@ -59,6 +59,7 @@
     "check:security-analysis-workflows": "node scripts/check-security-analysis-workflows.mjs",
     "check:workflow-permissions": "node scripts/check-workflow-permissions.mjs",
     "validate": "npm run lint && npm run format:check && npm run typecheck && npm run verify:unused && npm run test",
+    "build:managed:v2": "node scripts/build-managed-v2.mjs",
     "build:widget:managed": "node scripts/managed-widget/build.mjs",
     "test:widget:managed": "npm run build:widget && node scripts/managed-widget/prepare-consumer.mjs && playwright test --config playwright.managed-widget.config.ts",
     "knip:production": "knip --production",
