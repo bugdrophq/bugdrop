@@ -9,6 +9,8 @@ Use a current Node.js 22 release. If you use nvm, run `nvm install` and
 git clone https://github.com/bugdrophq/bugdrop
 cd bugdrop
 npm ci
+npm run hooks:install
+npm run hooks:status
 npx playwright install chromium
 ```
 
@@ -19,6 +21,44 @@ open <http://bugdrop.localhost:8787/test/?localQa=1>. This mode stores
 submissions in your browser. To test real GitHub Issue creation, configure a
 test GitHub App and repository using the [self-hosting guide](SELF_HOSTING.md),
 then open `/test/` with the QA flag omitted.
+
+## Native Git hooks
+
+Setup is explicit. Installing dependencies leaves Git configuration alone.
+Use Node 22 and npm on the PATH of your shell or GUI Git client. From the
+checkout root run `npm ci`, `npm run hooks:install` and `npm run hooks:status`.
+Look for **BugDrop native hooks active**. CI runs its own checks without
+installing hooks.
+
+- Before commit, Git checks staged whitespace and conflict markers. ESLint
+  checks staged TypeScript and Prettier checks supported staged files using
+  the index snapshot. Fix and stage errors yourself. The hooks do not edit
+  the index. Commit messages must follow the conventional rules in
+  `commitlint.config.cjs`.
+- Before push, Git checks each distinct outgoing branch tip in a disposable
+  checkout with history. It installs the locked dependencies offline with
+  lifecycle scripts disabled, then runs both type checks, Vitest and
+  `npm run verify:unused`. Tag and deletion updates are skipped. Refresh
+  `origin/main` before pushing. For an offline cache miss, run `npm ci` on
+  the outgoing revision and follow the base-cache instructions below.
+
+### Switching from Husky
+
+Run the setup above in each migrated checkout. It recognizes the old
+`.husky/_` setting. An independent clone uses repository-local config
+unless worktree configuration is enabled. Linked worktrees require
+`extensions.worktreeConfig` and use their own settings. If setup refuses
+shared settings or a custom hook, inspect
+`git config --show-origin --get-all core.hooksPath` and any existing Git
+hooks. Keep custom hooks intact and use an independent clone if needed.
+Setup never enables shared extensions. Check status again after switching
+branches, especially when an older branch lacks the native hook files.
+
+Use `npm run hooks:uninstall` to restore the former setting in the same
+scope. A restored Husky path is inactive on migrated branches. Uninstall
+before returning to a legacy checkout, then use that checkout's setup.
+Hook scripts run from the current checkout. Only enable them in trusted
+working copies.
 
 ## Running Tests
 

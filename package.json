@@ -59,22 +59,16 @@
     "check:security-analysis-workflows": "node scripts/check-security-analysis-workflows.mjs",
     "check:workflow-permissions": "node scripts/check-workflow-permissions.mjs",
     "validate": "npm run lint && npm run format:check && npm run typecheck && npm run verify:unused && npm run test",
-    "prepare": "husky",
     "build:widget:managed": "node scripts/managed-widget/build.mjs",
     "test:widget:managed": "npm run build:widget && node scripts/managed-widget/prepare-consumer.mjs && playwright test --config playwright.managed-widget.config.ts",
     "knip:production": "knip --production",
     "knip:report": "node scripts/knip-report.mjs",
     "verify:unused": "node scripts/verify-unused.mjs",
-    "test:knip": "node --test test/knip-*.test.mjs"
-  },
-  "lint-staged": {
-    "*.{ts,tsx}": [
-      "eslint --fix",
-      "prettier --write"
-    ],
-    "*.{js,jsx,json,md,css}": [
-      "prettier --write"
-    ]
+    "test:knip": "node --test test/knip-*.test.mjs",
+    "lint:commit": "commitlint --edit",
+    "hooks:install": "node scripts/hooks.mjs install",
+    "hooks:status": "node scripts/hooks.mjs status",
+    "hooks:uninstall": "node scripts/hooks.mjs uninstall"
   },
   "overrides": {
     "jsdom": {
@@ -110,10 +104,8 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
-    "husky": "^9.1.7",
     "jsdom": "^31.2.0",
     "knip": "^6.55.0",
-    "lint-staged": "^17.7.0",
     "miniflare": "5.20261208.1",
     "prettier": "^3.10.2",
     "typescript": "^5.7.2",
