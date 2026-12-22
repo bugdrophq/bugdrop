@@ -29,7 +29,7 @@ test('both profiles must run and any finding fails independently', () => {
 test('configuration, project coverage, scanner and suppression changes require review', () => {
   const read = file => readFileSync(file, 'utf8');
   const override = (file, value) => name => (name === file ? value : read(name));
-  assert.equal(checkPolicy(read, ['knip.json']), '6.55.0');
+  assert.equal(checkPolicy(read, ['knip.json']), '6.56.2');
   for (const path of [
     '.knip.json',
     'knip.config.ts',
@@ -61,7 +61,7 @@ test('configuration, project coverage, scanner and suppression changes require r
 test('incomplete, stale, suppressed and false-clean scans fail closed', () => {
   const report = {
     profile: 'production',
-    version: '6.55.0',
+    version: '6.56.2',
     processed: 1,
     sources: ['src/index.ts'],
     findings: [item],

@@ -25,7 +25,7 @@ export function checkPolicy(read, files) {
     );
   }
   const locked = JSON.parse(read('package-lock.json')).packages['node_modules/knip'].version;
-  assert.equal(locked, '6.55.0', 'Requalify the Knip version');
+  assert.equal(locked, '6.56.2', 'Requalify the Knip version');
   return locked;
 }
 
