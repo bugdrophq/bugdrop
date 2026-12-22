@@ -248,7 +248,7 @@ jobs:
     name: E2E Tests (Shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
       options: --user 1001
     needs: check
     permissions:
@@ -283,7 +283,7 @@ jobs:
 
       - name: Verify Playwright image version
         if: needs.check.outputs.full_ci != 'false'
-        run: test "$(npx playwright --version)" = 'Version 1.66.0'
+        run: test "$(npx playwright --version)" = 'Version 1.66.1'
 
       - name: Run E2E Tests (Shard ${{ matrix.shard }}/2)
         if: needs.check.outputs.full_ci != 'false'
@@ -304,7 +304,7 @@ jobs:
     name: Radix Cross-Browser E2E (${{ matrix.browser }})
     runs-on: ubuntu-latest
     container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
       options: --user 1001
     needs: check
     permissions:
@@ -326,7 +326,7 @@ jobs:
         run: npm ci
 
       - name: Verify Playwright image version
-        run: test "$(npx playwright --version)" = 'Version 1.66.0'
+        run: test "$(npx playwright --version)" = 'Version 1.66.1'
 
       - name: Build widget
         run: npm run build:widget
@@ -352,7 +352,7 @@ jobs:
     name: Mobile WebKit E2E
     runs-on: ubuntu-latest
     container:
-      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
       options: --user 1001
     needs: check
     permissions:
@@ -370,7 +370,7 @@ jobs:
         run: npm ci
 
       - name: Verify Playwright image version
-        run: test "$(npx playwright --version)" = 'Version 1.66.0'
+        run: test "$(npx playwright --version)" = 'Version 1.66.1'
 
       - name: Run mobile WebKit E2E
         run: >-
