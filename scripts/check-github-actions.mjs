@@ -33,7 +33,7 @@ const approvedReleases = new Map([
   ['actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09', 'v5.1.0'],
   ['actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349', 'v2.2.2'],
   ['actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510', 'v3.3.0'],
-  ['actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc', 'v3.4.0'],
+  ['actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e', 'v3.5.0'],
   ['actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0', 'v5.0.0'],
   ['actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3', 'v8.0.0'],
   ['actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c', 'v8.0.1'],
@@ -63,7 +63,7 @@ const approvedReleases = new Map([
   ['github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066', 'v4.39.3'],
   ['github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea', 'v4.39.4'],
   ['github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934', 'v4.39.5'],
-  ['github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3', 'v4.39.6'],
+  ['github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c', 'v4.39.7'],
   ['github/codeql-action/init@5595ccaf912efad79be6eef63a5619ff05969be3', 'v4.37.6'],
   ['github/codeql-action/init@db488ddef3bf6cb639b32c2e9a7c0a7ea8271d28', 'v4.37.8'],
   ['github/codeql-action/init@cdf488f595d80d6e07e03d4674febd5ab45fa938', 'v4.37.9'],
@@ -75,7 +75,7 @@ const approvedReleases = new Map([
   ['github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066', 'v4.39.3'],
   ['github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea', 'v4.39.4'],
   ['github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934', 'v4.39.5'],
-  ['github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3', 'v4.39.6'],
+  ['github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c', 'v4.39.7'],
 ]);
 
 const failures = [];

@@ -112,11 +112,11 @@
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.76.0",
     "vitest": "^5.0.2",
-    "wrangler": "4.173.1",
+    "wrangler": "4.176.0",
     "yaml": "^2.9.0"
   },
   "dependencies": {
-    "hono": "^5.0.1",
+    "hono": "^5.0.3",
     "html-to-image": "^1.11.13",
     "pg": "8.23.1"
   }

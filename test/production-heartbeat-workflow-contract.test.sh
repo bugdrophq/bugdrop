@@ -72,7 +72,7 @@ require 'npx playwright test e2e/widget.issue-canary.spec.ts --project=chromium-
 
 [[ $(grep -Fc -- '--profile production' "$workflow") -eq 5 ]] ||
   fail 'exactly five production GitHub operations must select the production profile'
-require 'uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
+require 'uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e'
 require 'app-id: ${{ vars.BUGDROP_HEARTBEAT_MONITOR_APP_ID }}'
 require_absent 'client-id:'
 require_absent 'BUGDROP_HEARTBEAT_MONITOR_CLIENT_ID'
@@ -94,7 +94,7 @@ token_step=$(awk '
 for required in \
   'id: heartbeat-monitor-token' \
   "!cancelled() && steps.admission.outputs.admitted == 'true' && steps.checkout.outcome == 'success'" \
-  'uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc' \
+  'uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e' \
   'app-id: ${{ vars.BUGDROP_HEARTBEAT_MONITOR_APP_ID }}' \
   'private-key: ${{ secrets.BUGDROP_HEARTBEAT_MONITOR_PRIVATE_KEY }}' \
   'owner: ${{ env.BUGDROP_CANARY_REPO_OWNER }}' \
