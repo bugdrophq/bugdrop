@@ -1,0 +1,75 @@
+{
+  "public-api": {
+    "global": "BugDrop"
+  },
+  "variants/public-types": {
+    "VariantContent": "cancelLabel description submitLabel successMessage successTitle title",
+    "BaseField": "helpText id label layout layout.span required",
+    "ShortTextField": "maxLength minLength placeholder type",
+    "LongTextField": "maxLength minLength placeholder rows type",
+    "RatingField": "highLabel icon lowLabel scale type",
+    "SingleChoiceField": "display options options.description options.label options.value type",
+    "VariantIssueSection": "context field format heading omitWhenEmpty",
+    "VariantConfig": "appearance appearance.accentColor appearance.density appearance.theme configVersion content fields id issue issue.classification issue.sections issue.title presentation presentation.columns presentation.kind presentation.size",
+    "VariantOpenOptions": "context initialAnswers",
+    "HeadlessSubmitOptions": "context submissionId",
+    "SubmissionResult": "isPublic issueNumber issueUrl labelMappingWarnings",
+    "VariantOutcome": "result status",
+    "OpenedVariant": "close instanceId result",
+    "MountedVariant": "instanceId reset unmount",
+    "VariantHandle": "id mount open submit",
+    "BugDropPublicAPI": "close hide isButtonVisible isOpen open registerFlow registerVariant setTheme show"
+  },
+  "flows/public-types": {
+    "CheckboxField": "helpText id initialValue label layout layout.span required type",
+    "AttachmentsField": "accept helpText id label layout layout.span maxFileSize maxFiles required type",
+    "FlowTextField": "prefillFromContext type",
+    "FlowField": "type",
+    "FlowCondition": "all answer any context equals",
+    "FlowForm": "description fields id title",
+    "BaseScreen": "id when",
+    "MessageScreen": "continueLabel description title type",
+    "FormScreen": "backLabel continueLabel form quotePreview submitActions type",
+    "FlowSubmitAction": "label metadata",
+    "ScreenshotScreen": "backLabel continueLabel description mode title type",
+    "FlowScreenTransitionFrame": "opacity scale translateX translateY",
+    "FlowScreenTransitionMotion": "enterFrom exitTo",
+    "FlowScreenTransition": "backward durationMs easing forward kind",
+    "FlowIssueSection": "answer context format heading omitWhenEmpty",
+    "FlowConfig": "appearance appearance.accentColor appearance.density appearance.theme configVersion content content.cancelLabel content.successMessage content.successTitle evidence evidence.attachments evidence.sendConsoleLogs evidence.submitter evidence.submitter.email evidence.submitter.name forms id issue issue.classification issue.sections issue.title presentation presentation.columns presentation.kind presentation.screenTransition presentation.size screens",
+    "FlowOpenOptions": "context initialAnswers",
+    "FlowOutcome": "result status",
+    "OpenedFlow": "close instanceId result",
+    "FlowHandle": "id open"
+  },
+  "managed/ui": {
+    "ManagedWidgetAPI": "close hide isButtonVisible isOpen open setTheme show"
+  },
+  "managed/protocol": {
+    "Feedback": "category description schemaVersion title",
+    "Binding": "payloadDigest submissionId",
+    "Outcome": "code receiptId status",
+    "errors": "authority_unavailable delivery_unavailable forbidden internal_error invalid_capability invalid_request payload_too_large rate_limited replay_detected"
+  },
+  "managed/presentation-types": {
+    "BugDropPresentation": "accentColor"
+  },
+  "prefill": {
+    "BugDropPrefill": "descriptionTemplates email name"
+  },
+  "auth-token": {},
+  "redaction": {},
+  "sdk": {
+    "TokenProviderOptions": "path signal",
+    "BugDrop": "init",
+    "BugDropPresentation": "accentColor",
+    "SubmissionCapability": "expiresAt schemaVersion token",
+    "SubmissionBinding": "payloadDigest submissionId",
+    "BugDropBrowserOptions": "applicationId button loadTimeoutMs position presentation theme tokenProvider widgetUrl",
+    "HostedWidgetApi": "close hide isButtonVisible isOpen open setTheme show",
+    "BugDropController": "#private close hide isButtonVisible isOpen open ready setTheme show",
+    "BrowserVersionMetadata": "browserSdkVersion metadataVersion",
+    "BugDropOptInOptions": "tokenProviderWithMetadata",
+    "BugDropOptIn": "init"
+  }
+}

@@ -57,9 +57,9 @@ async function sample(browser, width, height, index) {
     await page.route('**/*', async route => {
       const req = route.request(),
         url = new URL(req.url());
+      requests.push([req.method(), req.url(), req.headers().authorization, req.postData()]);
       if (url.origin !== origin) return route.abort();
       const path = url.pathname;
-      requests.push([req.method(), path, req.headers().authorization]);
       if (path === '/')
         return route.fulfill({
           contentType: 'text/html',
@@ -131,13 +131,23 @@ async function sample(browser, width, height, index) {
     await host.locator('#description').fill('Details');
     await host.locator('#include-screenshot').uncheck();
     const submit = host.locator('#submit-btn');
+    await submit.focus();
     await submit.scrollIntoViewIfNeeded();
     await expect(submit).toBeInViewport();
     await capture('default');
     await submit.click();
     await expect.poll(() => posts.length).toBe(1);
-    await expect(host.locator('#title')).toHaveCount(0);
-    await page.evaluate(() => BugDrop.close());
+    const confirmation = host.locator('.bd-success-issue');
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation).toHaveText(
+      mobile
+        ? 'Ihr Feedback wurde erfolgreich gesendet.'
+        : 'Your feedback has been submitted successfully.'
+    );
+    await expect(host.locator('.bd-issue-link, a[href*="/issues/"]')).toHaveCount(0);
+    await capture('confirmation');
+    await host.locator('[data-action="done"]').click();
+    await expect(dialog).toBeHidden();
     const handles = await page.evaluate(async () => {
       const field = { id: 'note', type: 'shortText', label: 'Note', required: true };
       const flow = {
@@ -203,13 +213,18 @@ async function sample(browser, width, height, index) {
       assert.equal(post.metadata.appVersion, '1.2.3');
       assert(!JSON.stringify(post).includes('sentinel'));
     }
-    for (const [, path, header] of requests)
-      if (path.startsWith('/api/') && path !== '/api/health')
+    for (const [method, target, header] of requests) {
+      const url = new URL(target);
+      assert.equal(url.origin, origin);
+      if (url.pathname !== '/') assert.equal(url.search, '');
+      if (method === 'POST') assert.equal(url.pathname, '/api/feedback');
+      if (url.pathname.startsWith('/api/') && url.pathname !== '/api/health')
         assert.equal(header, auth ? 'Bearer synthetic' : undefined);
+    }
     console.log(id, index, { startup, requests: requests.length, posts: posts.length, shots });
     return { posts, requests, shots };
   } catch (error) {
-    console.log(requests, await page.locator('body').ariaSnapshot());
+    console.log('Observed requests', requests.length);
     throw error;
   } finally {
     await page.close();

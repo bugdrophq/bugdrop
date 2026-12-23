@@ -62,10 +62,12 @@
     "export type Binding = Readonly<{ submissionId: string; payloadDigest: string; }>;",
     "export type TokenProvider = (binding: Binding) => string | Promise<string>;",
     "type ErrorCode = keyof typeof errors;",
-    "export type Outcome = { status: 'delivered'; receiptId: string; } | { status: 'indeterminate'; receiptId?: string; } | { status: 'rejected'; code: ErrorCode; } | { status: 'authorization_failed'; };"
+    "export type Outcome = { status: 'delivered'; receiptId: string; } | { status: 'indeterminate'; receiptId?: string; } | { status: 'rejected'; code: ErrorCode; } | { status: 'authorization_failed'; };",
+    "const errors = { invalid_request: [400, false], invalid_capability: [401, false], forbidden: [403, false], replay_detected: [409, false], payload_too_large: [413, false], rate_limited: [429, true], authority_unavailable: [503, true], delivery_unavailable: [503, true], internal_error: [500, true], } as const;"
   ],
   "managed/presentation-types": ["export interface BugDropPresentation { accentColor?: string; }"],
   "prefill": [
+    "type PrefillCategory = 'bug' | 'feature' | 'question';",
     "export interface BugDropPrefill { name?: string; email?: string; descriptionTemplates?: Partial<Record<PrefillCategory, string>>; }",
     "type BugDropPrefillProvider = () => BugDropPrefill | null | undefined;"
   ],

@@ -1,0 +1,89 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import { widgetSurface, assertScenario, memberPaths } from '../../scripts/parity/surface.mjs';
+import inventory from './surface.json';
+import members from './members.json';
+
+const read = (file: string) => readFileSync(file, 'utf8');
+function mutate(path: string, from: string, to: string) {
+  const file = 'src/widget/' + path + '.ts';
+  const original = read(file);
+  expect(original).toContain(from);
+  return () =>
+    widgetSurface((input: string) => (input === file ? original.replace(from, to) : read(input)));
+}
+it.each([
+  "script?.getAttribute('data-new-feature')",
+  "script?.getAttribute('data-' + key)",
+  'script?.dataset[key]',
+  "script?.['dataset']?.newFeature",
+  '(() => {const alias=script;return alias?.dataset.newFeature})()',
+  '(() => {const options=script.dataset;return options.newFeature})()',
+  '(() => {const {dataset}=script;return dataset.newFeature})()',
+  "document.currentScript?.getAttribute('data-new-feature')",
+  '(() => {const alias=script;return alias[key]})()',
+  '(() => {const alias=document.currentScript;return alias[key]})()',
+])('rejects unreviewed attribute access %s', expression => {
+  const scan = mutate(
+    'index',
+    'const rawTheme = script?.dataset.theme;',
+    `const rawTheme = ${expression} ?? script?.dataset.theme;`
+  );
+  expect(scan).toThrow(/attribute|dataset|script/i);
+});
+it('detects additional direct attributes, template categories and managed error outcomes', () => {
+  expect(
+    mutate(
+      'index',
+      'script?.dataset.theme',
+      'script?.dataset.newFeature ?? script?.dataset.theme'
+    )().classic.attributes
+  ).toContain('newFeature');
+  expect(
+    mutate('prefill', 'type PrefillCategory =', "type PrefillCategory = 'new' |")().prefill
+  ).not.toEqual(inventory.prefill);
+  expect(
+    mutate('managed/protocol', 'const errors = {', 'const errors = { new_refusal:[422,false],')()[
+      'managed/protocol'
+    ]
+  ).not.toEqual(inventory['managed/protocol']);
+});
+it('requires separate coverage even after refreshing a nested option signature', () => {
+  const refreshed = mutate(
+    'flows/public-types.d',
+    'screenTransition?:',
+    'unclassified?: boolean; screenTransition?:'
+  )();
+  const paths = memberPaths(refreshed['flows/public-types']);
+  expect(paths.FlowConfig).toContain('presentation.unclassified');
+  expect(paths).not.toEqual(members['flows/public-types']);
+});
+it('rejects a commented, skipped or disabled scenario from real test source', () => {
+  const file = 'e2e/theme.spec.ts';
+  const title = 'setTheme("dark") adds bd-dark to the root';
+  const text = read(file);
+  const start = "test('" + title + "'";
+  const end = text.indexOf('  test(', text.indexOf(start) + start.length);
+  const commented =
+    text.slice(0, text.indexOf(start)) +
+    '/*' +
+    text.slice(text.indexOf(start), end) +
+    '*/' +
+    text.slice(end);
+  expect(() => assertScenario(file, title, commented)).toThrow();
+  expect(() => assertScenario(file, title, 'test.skip();' + text)).toThrow();
+  expect(() =>
+    assertScenario(file, title, text.replace('test.describe(', 'test.describe.skip('))
+  ).toThrow();
+  expect(() => assertScenario(file, title, text)).not.toThrow();
+  for (const replacement of ['// ' + start, 'test.skip(' + start.slice(5), 'if(false) ' + start]) {
+    expect(() => assertScenario(file, title, text.replace(start, replacement))).toThrow();
+  }
+  expect(() =>
+    assertScenario(
+      file,
+      title,
+      text.replace(start + ', async ({ page }) => {', start + ', async ({ page }) => {test.skip();')
+    )
+  ).toThrow();
+});

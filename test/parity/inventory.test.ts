@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import members from './members.json';
 import { expect, it } from 'vitest';
-import { widgetSurface } from '../../scripts/parity/surface.mjs';
+import { widgetSurface, memberPaths, assertScenario } from '../../scripts/parity/surface.mjs';
 import inventory from './surface.json';
 import { canonicalFlowCoverage } from '../fixtures/flow-coverage';
 
@@ -184,7 +184,7 @@ const rules = [
     'Accent requires an acknowledgment from the initiating script',
     'managed/presentation-types presentation bugdrop:presentation-ready',
     'test/managed-widget-browser/presentation.spec.ts#build only mounts valid presentation after a script-scoped acknowledgment',
-    'test/managed-widget-browser/presentation.spec.ts#candidate rejects older widget without residue and can retry with the supported one',
+    'test/managed-widget-browser/presentation.spec.ts#a classic repository cannot be smuggled through managed presentation',
   ],
 ].map(([classification, owner, reason, items, positive, negative]) => ({
   classification,
@@ -212,6 +212,13 @@ function check(observed: typeof widget, rows = rules) {
     'root',
     'optIn',
   ]);
+  const groups = { ...observed, sdk: sdk.types };
+  const actual = Object.fromEntries(
+    Object.entries(groups)
+      .filter(([, entries]) => Array.isArray(entries))
+      .map(([key, entries]) => [key, memberPaths(entries)])
+  );
+  assert.deepEqual(actual, members);
   const covered = rows.flatMap(row => row.items);
   assert.deepEqual(covered.sort(), [...required].sort());
   for (const row of rows) {
@@ -224,13 +231,7 @@ function check(observed: typeof widget, rows = rules) {
     );
     for (const proof of [row.positive, row.negative]) {
       const [path, title] = proof.split('#');
-      const source = readFileSync(path, 'utf8');
-      assert(
-        ["'", '`'].some(quote =>
-          ['test', 'it'].some(name => source.includes(name + '(' + quote + title + quote))
-        ),
-        proof
-      );
+      assertScenario(path, title);
     }
   }
 }
