@@ -49,17 +49,40 @@ export function widgetSurface(load = read) {
   for (const mode of ['classic', 'managed']) {
     const attributes = new Set(),
       events = new Set();
-    for (const file of ts.sys.readDirectory(root, ['.ts'])) {
+    for (const file of ts.sys.readDirectory(root, ['.ts', '.tsx', '.js', '.mjs']).sort()) {
       if (file.includes('/managed/') !== (mode === 'managed') && !file.endsWith('/locale.ts'))
         continue;
       const tree = source(file, load);
+      assert.equal(tree.parseDiagnostics.length, 0, file);
       function visit(node) {
+        if (
+          ts.isCallExpression(node) &&
+          ts.isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === 'dispatchEvent'
+        ) {
+          const event = node.arguments[0];
+          assert(
+            event &&
+              ts.isNewExpression(event) &&
+              event.arguments?.[0] &&
+              ts.isStringLiteral(event.arguments[0]),
+            'Unclassified event dispatch'
+          );
+          if (event.arguments[0].text.startsWith('bugdrop:')) events.add(event.arguments[0].text);
+        }
         checkAttribute(node, tree, attributes);
         if (ts.isVariableDeclaration(node) && node.name.getText(tree) === 'allowedAttributes')
-          for (const item of node.initializer.arguments[0].elements) attributes.add(item.text);
+          for (const item of node.initializer.arguments[0].elements) {
+            assert(ts.isStringLiteral(item), 'Dynamic managed attribute');
+            attributes.add(item.text);
+          }
         if (
           ts.isNewExpression(node) &&
-          ['Event', 'CustomEvent'].includes(node.expression.getText(tree))
+          ['Event', 'CustomEvent'].includes(
+            ts.isPropertyAccessExpression(node.expression)
+              ? node.expression.name.text
+              : node.expression.getText(tree)
+          )
         ) {
           const event = node.arguments[0];
           if (!ts.isStringLiteral(event)) throw Error('Unclassified dynamic event');
@@ -110,6 +133,8 @@ function checkAttribute(node, tree, attributes) {
   }
   if (ts.isElementAccessExpression(node)) {
     const key = node.argumentExpression;
+    if (ts.isCallExpression(parent) && parent.expression === node)
+      throw Error('Unclassified computed method');
     if (
       ts.isStringLiteral(key) &&
       ['dataset', 'currentScript', 'getAttribute', 'hasAttribute'].includes(key.text)
@@ -199,6 +224,16 @@ export function memberPaths(statements) {
       declaration.declarationList?.declarations[0].name.getText(tree);
     const paths = result.get(name) ?? new Set();
     function walk(node, path) {
+      // Type composition can introduce options without local property nodes.
+      if (
+        ts.isTypeReferenceNode(node) ||
+        ts.isExpressionWithTypeArguments(node) ||
+        ts.isIndexedAccessTypeNode(node) ||
+        ts.isMappedTypeNode(node) ||
+        ts.isImportTypeNode(node)
+      ) {
+        paths.add([...path, node.getText(tree)].join('.'));
+      }
       // A property allowed on one alternative is not a proof for any other.
       if (ts.isUnionTypeNode(node)) {
         node.types.forEach((branch, index) => walk(branch, [...path, 'branch' + index]));
@@ -254,6 +289,7 @@ export function assertScenario(file, title, text = read(file)) {
       node.arguments[0]?.getText(tree).slice(1, -1) === title
     ) {
       assert(ts.isExpressionStatement(node.parent), 'Indirect scenario');
+      assert.equal(node.arguments.length, 2, 'Unreviewed proof options');
       for (let owner = node.parent; owner; owner = owner.parent) {
         if (ts.isBlock(owner) || ts.isSourceFile(owner)) check(owner, true);
         if (ts.isFunctionLike(owner))
@@ -267,7 +303,10 @@ export function assertScenario(file, title, text = read(file)) {
           'Conditional scenario'
         );
         if (ts.isCallExpression(owner))
-          assert(suites.includes(owner.expression.getText(tree)), 'Disabled suite');
+          assert(
+            suites.includes(owner.expression.getText(tree)) && owner.arguments.length === 2,
+            'Disabled suite'
+          );
       }
       const callback = node.arguments.at(-1);
       assert(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback));

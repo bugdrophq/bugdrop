@@ -120,3 +120,37 @@ it.each([
     assertScenario(file, 'setTheme("dark") adds bd-dark to the root', prefix + read(file))
   ).toThrow();
 });
+it('rejects a computed attribute method on an independently selected tag', () => {
+  const scan = mutate(
+    'index',
+    'const rawTheme = script?.dataset.theme;',
+    `
+    const tag = document.querySelector<HTMLScriptElement>('script[data-repo]');
+    const method = 'getAttribute';
+    const rawTheme = tag?.[method]('data-new-feature') ?? script?.dataset.theme;`
+  );
+  expect(scan).toThrow(/attribute|script|computed/i);
+});
+it('tracks qualified public event constructors', () => {
+  const code = "window.dispatchEvent(new CustomEvent('bugdrop:ready'));";
+  expect(
+    mutate('index', code, code + "window.dispatchEvent(new window.CustomEvent('bugdrop:extra'));")()
+      .classic.events
+  ).toContain('bugdrop:extra');
+});
+it('rejects disabled registration options in Vitest', () => {
+  const file = 'test/variantSubmission.test.ts';
+  const title = 'retries once without appVersion after a stale positive capability result';
+  const start = "it('" + title + "',";
+  const text = read(file);
+  expect(text).toContain(start);
+  expect(() => assertScenario(file, title, text.replace(start, start + ' {skip:true},'))).toThrow();
+});
+it('requires coverage for inherited options after signature refresh', () => {
+  const refreshed = mutate(
+    'flows/public-types.d',
+    'content?: {',
+    "content?: Partial<Pick<import('../variants/public-types').VariantContent,'submitLabel'>> & {"
+  )();
+  expect(memberPaths(refreshed['flows/public-types'])).not.toEqual(members['flows/public-types']);
+});
