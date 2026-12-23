@@ -916,9 +916,9 @@ function initWidget(config: WidgetConfig) {
 
   // Inject styles and create root wrapper
   const root = injectStyles(shadow, config);
-  if (config.textSubmission?.accent) {
-    root.style.setProperty('--bd-primary-text', config.textSubmission.accent.foreground);
-    root.classList.add('bd-custom-accent');
+  if (config.textSubmission) {
+    root.style.setProperty('--bd-primary-text', config.textSubmission.accent?.foreground ?? '#fff');
+    if (config.textSubmission.accent) root.classList.add('bd-custom-accent');
   }
   _widgetRoot = root;
 
@@ -986,7 +986,10 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
         if (text) {
           root.querySelector('.bd-overlay')?.remove();
           _isModalOpen = false;
-          finishLegacyModalClose(root);
+          finishLegacyModalClose(
+            root,
+            shared.isButtonVisible() ? (_triggerButton ?? undefined) : undefined
+          );
           return;
         }
         _activeDefaultJourneyController?.abort();

@@ -134,3 +134,54 @@ it('blocks an existing unresolved report before editing and never invokes the pr
   expect(network).not.toHaveBeenCalled();
   expect(provider).not.toHaveBeenCalled();
 });
+
+it('supports immediate V1 open from ready before the body is parsed', async () => {
+  const body = document.body;
+  body.remove();
+  vi.stubGlobal('navigator', { locks: {} });
+  const page = document.documentElement;
+  page.style.setProperty('overflow', 'auto', 'important');
+  const ready = vi.fn(() => window.BugDrop?.open());
+  window.addEventListener('bugdrop:ready', ready, { once: true });
+  try {
+    await load(managed);
+    expect(ready).toHaveReturned();
+    expect(window.BugDrop?.isOpen()).toBe(true);
+    const root = document.querySelector('#bugdrop-managed-host')!.shadowRoot!;
+    expect(root.querySelector('.bd-modal #title')).toBeTruthy();
+    page.append(body);
+    await Promise.resolve();
+    expect(body.inert).toBe(true);
+    window.BugDrop?.close();
+    expect(body.inert).toBeFalsy();
+    expect(root.querySelector('.bd-overlay')).toBeNull();
+    expect(page.style.overflow).toBe('auto');
+    expect(page.style.getPropertyPriority('overflow')).toBe('important');
+  } finally {
+    if (!body.isConnected) page.append(body);
+    window.BugDrop?.close();
+    document.querySelector('#bugdrop-managed-host')?.remove();
+    page.style.removeProperty('overflow');
+  }
+});
+
+it('keeps a light foreground on the default V1 accent in dark mode', async () => {
+  await load({ ...managed, theme: 'dark' });
+  const root = document
+    .querySelector('#bugdrop-managed-host')!
+    .shadowRoot!.querySelector<HTMLElement>('.bd-root')!;
+  expect(root.style.getPropertyValue('--bd-primary')).toBe('#1769aa');
+  expect(root.style.getPropertyValue('--bd-primary-text')).toBe('#fff');
+});
+
+it('restores V1 launcher focus when the opener is removed', async () => {
+  const opener = document.createElement('button');
+  document.body.append(opener);
+  await load(managed);
+  opener.focus();
+  window.BugDrop!.open();
+  opener.remove();
+  window.BugDrop!.close();
+  const root = document.querySelector('#bugdrop-managed-host')!.shadowRoot!;
+  expect(root.activeElement).toBe(root.querySelector('.bd-trigger'));
+});

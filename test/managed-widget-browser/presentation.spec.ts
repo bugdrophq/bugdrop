@@ -215,7 +215,9 @@ test('older SDK boots the managed widget with its existing defaults', async ({ p
   await startManaged(page, { theme: 'dark' });
   const managed = page.locator('#bugdrop-managed-host');
   await expect(managed.locator('.bd-trigger')).toHaveCSS('background-color', 'rgb(23, 105, 170)');
+  await expect(managed.locator('.bd-trigger')).toHaveCSS('color', 'rgb(255, 255, 255)');
   await managed.locator('.bd-trigger').click();
+  await expect(managed.locator('.bd-btn-primary')).toHaveCSS('color', 'rgb(255, 255, 255)');
   await expect(managed.locator('.bd-btn-primary')).toHaveCSS(
     'background-color',
     'rgb(23, 105, 170)'
