@@ -3,68 +3,73 @@
     "global": "BugDrop BugDrop.BugDropPublicAPI"
   },
   "variants/public-types": {
+    "VariantClassification": "branch0.'bug' branch1.'feature' branch2.'question' branch3.'feedback'",
+    "VariantTheme": "branch0.'light' branch1.'dark' branch2.'auto'",
+    "VariantContextValue": "branch3.null",
     "VariantContext": "Record<string, VariantContextValue> VariantContextValue",
     "VariantContent": "cancelLabel description submitLabel successMessage successTitle title",
-    "BaseField": "helpText id label layout layout.span required",
-    "ShortTextField": "BaseField maxLength minLength placeholder type",
-    "LongTextField": "BaseField maxLength minLength placeholder rows type",
-    "RatingField": "BaseField highLabel icon lowLabel scale type",
-    "SingleChoiceField": "BaseField display options options.Array<{ value: string; label: string; description?: string; }> options.description options.label options.value type",
+    "BaseField": "helpText id label layout layout.span layout.span.branch0.1 layout.span.branch1.2 required",
+    "ShortTextField": "BaseField maxLength minLength placeholder type type.'shortText'",
+    "LongTextField": "BaseField maxLength minLength placeholder rows type type.'longText'",
+    "RatingField": "BaseField highLabel icon icon.branch0.'star' icon.branch1.'number' lowLabel scale scale.branch0.5 scale.branch1.10 type type.'rating'",
+    "SingleChoiceField": "BaseField display display.branch0.'radio' display.branch1.'cards' display.branch2.'buttons' options options.Array<{ value: string; label: string; description?: string; }> options.description options.label options.value type type.'singleChoice'",
     "VariantField": "branch0.ShortTextField branch1.LongTextField branch2.RatingField branch3.SingleChoiceField",
-    "VariantIssueSection": "branch0.field branch0.format branch0.heading branch0.omitWhenEmpty branch1.context branch1.format branch1.heading branch1.omitWhenEmpty",
-    "VariantConfig": "appearance appearance.accentColor appearance.density appearance.theme appearance.theme.VariantTheme configVersion content content.VariantContent fields fields.VariantField id issue issue.classification issue.classification.VariantClassification issue.sections issue.sections.VariantIssueSection issue.title presentation presentation.branch0.columns presentation.branch0.kind presentation.branch0.size presentation.branch1.columns presentation.branch1.kind",
+    "VariantIssueSection": "branch0.field branch0.format branch0.format.branch0.'text' branch0.format.branch1.'quote' branch0.format.branch2.'stars' branch0.format.branch3.'choice' branch0.heading branch0.omitWhenEmpty branch1.context branch1.format branch1.format.branch0.'text' branch1.format.branch1.'code' branch1.heading branch1.omitWhenEmpty",
+    "VariantConfig": "appearance appearance.accentColor appearance.density appearance.density.branch0.'compact' appearance.density.branch1.'comfortable' appearance.theme appearance.theme.VariantTheme configVersion configVersion.1 content content.VariantContent fields fields.VariantField id issue issue.classification issue.classification.VariantClassification issue.sections issue.sections.VariantIssueSection issue.title presentation presentation.branch0.columns presentation.branch0.columns.branch0.1 presentation.branch0.columns.branch1.2 presentation.branch0.kind presentation.branch0.kind.'modal' presentation.branch0.size presentation.branch0.size.branch0.'compact' presentation.branch0.size.branch1.'default' presentation.branch0.size.branch2.'wide' presentation.branch1.columns presentation.branch1.columns.branch0.1 presentation.branch1.columns.branch1.2 presentation.branch1.kind presentation.branch1.kind.'inline'",
     "VariantOpenOptions": "context context.VariantContext initialAnswers initialAnswers.Record<string, unknown>",
     "VariantMountOptions": "VariantOpenOptions",
     "HeadlessSubmitOptions": "context context.VariantContext submissionId",
     "SubmissionResult": "isPublic issueNumber issueUrl labelMappingWarnings",
-    "VariantOutcome": "branch0.result branch0.result.SubmissionResult branch0.status branch1.status branch2.status",
+    "VariantOutcome": "branch0.result branch0.result.SubmissionResult branch0.status branch0.status.'submitted' branch1.status branch1.status.'closed' branch2.status branch2.status.'busy'",
     "OpenedVariant": "close instanceId result result.Promise<VariantOutcome> result.VariantOutcome",
     "MountedVariant": "instanceId reset unmount",
     "VariantHandle": "id mount mount.HTMLElement mount.MountedVariant mount.VariantMountOptions open open.OpenedVariant open.VariantOpenOptions submit submit.HeadlessSubmitOptions submit.Promise<SubmissionResult> submit.Record<string, unknown> submit.SubmissionResult",
-    "BugDropPublicAPI": "close hide isButtonVisible isOpen open registerFlow registerFlow.import('../flows/public-types').FlowConfig registerFlow.import('../flows/public-types').FlowHandle registerVariant registerVariant.VariantConfig registerVariant.VariantHandle setTheme setTheme.VariantTheme show"
+    "BugDropPublicAPI": "close hide isButtonVisible isOpen open registerFlow registerFlow.'../flows/public-types' registerFlow.import('../flows/public-types').FlowConfig registerFlow.import('../flows/public-types').FlowHandle registerVariant registerVariant.VariantConfig registerVariant.VariantHandle setTheme setTheme.VariantTheme show"
   },
   "flows/public-types": {
-    "CheckboxField": "helpText id initialValue label layout layout.span required type",
-    "AttachmentsField": "accept helpText id label layout layout.span maxFileSize maxFiles required type",
-    "FlowTextField": "Extract<VariantField, { type: 'shortText' | 'longText'; }> VariantField prefillFromContext type",
-    "FlowField": "branch0.Exclude<VariantField, { type: 'shortText' | 'longText'; }> branch0.VariantField branch0.type branch1.FlowTextField branch2.CheckboxField branch3.AttachmentsField",
+    "CheckboxField": "helpText id initialValue label layout layout.span layout.span.branch0.1 layout.span.branch1.2 required type type.'checkbox'",
+    "AttachmentsField": "accept helpText id label layout layout.span layout.span.branch0.1 layout.span.branch1.2 maxFileSize maxFiles required type type.'attachments'",
+    "FlowTextField": "Extract<VariantField, { type: 'shortText' | 'longText'; }> VariantField prefillFromContext type type.branch0.'shortText' type.branch1.'longText'",
+    "FlowField": "branch0.Exclude<VariantField, { type: 'shortText' | 'longText'; }> branch0.VariantField branch0.type branch0.type.branch0.'shortText' branch0.type.branch1.'longText' branch1.FlowTextField branch2.CheckboxField branch3.AttachmentsField",
+    "FlowScalar": "branch3.null",
     "FlowCondition": "branch0.answer branch0.equals branch0.equals.FlowScalar branch1.context branch1.equals branch1.equals.FlowScalar branch2.all branch2.all.FlowCondition branch3.any branch3.any.FlowCondition",
     "FlowForm": "description fields fields.FlowField id title",
     "BaseScreen": "id when when.FlowCondition",
-    "MessageScreen": "BaseScreen continueLabel description title type",
-    "FormScreen": "BaseScreen backLabel continueLabel form quotePreview submitActions submitActions.FlowSubmitAction type",
+    "MessageScreen": "BaseScreen continueLabel description title type type.'message'",
+    "FormScreen": "BaseScreen backLabel continueLabel form quotePreview submitActions submitActions.FlowSubmitAction type type.'form'",
     "FlowSubmitAction": "label metadata metadata.FlowScalar metadata.Record<string, FlowScalar>",
-    "ScreenshotScreen": "BaseScreen backLabel continueLabel description mode title type",
+    "ScreenshotScreen": "BaseScreen backLabel continueLabel description mode mode.branch0.'optional' mode.branch1.'auto' mode.branch2.'required' title type type.'screenshot'",
     "FlowScreen": "branch0.MessageScreen branch1.FormScreen branch2.ScreenshotScreen",
     "FlowScreenTransitionFrame": "opacity scale translateX translateY",
     "FlowScreenTransitionMotion": "enterFrom enterFrom.FlowScreenTransitionFrame exitTo exitTo.FlowScreenTransitionFrame",
-    "FlowScreenTransition": "branch0.kind branch1.durationMs branch1.kind branch2.backward branch2.backward.FlowScreenTransitionMotion branch2.durationMs branch2.easing branch2.forward branch2.forward.FlowScreenTransitionMotion branch2.kind",
-    "FlowIssueSection": "branch0.answer branch0.format branch0.heading branch0.omitWhenEmpty branch1.context branch1.format branch1.heading branch1.omitWhenEmpty",
-    "FlowConfig": "appearance appearance.accentColor appearance.density appearance.theme appearance.theme.VariantTheme configVersion content content.cancelLabel content.successMessage content.successTitle evidence evidence.attachments evidence.sendConsoleLogs evidence.submitter evidence.submitter.email evidence.submitter.name forms forms.FlowForm id issue issue.classification issue.sections issue.sections.FlowIssueSection issue.title presentation presentation.columns presentation.kind presentation.screenTransition presentation.screenTransition.FlowScreenTransition presentation.size screens screens.FlowScreen",
+    "FlowScreenTransition": "branch0.kind branch0.kind.'none' branch1.durationMs branch1.kind branch1.kind.branch0.'slide-horizontal' branch1.kind.branch1.'slide-vertical' branch1.kind.branch2.'fade' branch1.kind.branch3.'scale-fade' branch2.backward branch2.backward.FlowScreenTransitionMotion branch2.durationMs branch2.easing branch2.easing.branch0.'standard' branch2.easing.branch1.'linear' branch2.easing.branch2.'ease-in' branch2.easing.branch3.'ease-out' branch2.easing.branch4.'ease-in-out' branch2.forward branch2.forward.FlowScreenTransitionMotion branch2.kind branch2.kind.'custom'",
+    "FlowIssueSection": "branch0.answer branch0.format branch0.format.branch0.'text' branch0.format.branch1.'quote' branch0.format.branch2.'stars' branch0.format.branch3.'choice' branch0.format.branch4.'code' branch0.heading branch0.omitWhenEmpty branch1.context branch1.format branch1.format.branch0.'text' branch1.format.branch1.'code' branch1.heading branch1.omitWhenEmpty",
+    "FlowConfig": "appearance appearance.accentColor appearance.density appearance.density.branch0.'compact' appearance.density.branch1.'comfortable' appearance.theme appearance.theme.VariantTheme configVersion configVersion.1 content content.cancelLabel content.successMessage content.successTitle evidence evidence.attachments evidence.sendConsoleLogs evidence.submitter evidence.submitter.email evidence.submitter.name forms forms.FlowForm id issue issue.classification issue.classification.branch0.'bug' issue.classification.branch1.'feature' issue.classification.branch2.'question' issue.sections issue.sections.FlowIssueSection issue.title presentation presentation.columns presentation.columns.branch0.1 presentation.columns.branch1.2 presentation.kind presentation.kind.'modal' presentation.screenTransition presentation.screenTransition.FlowScreenTransition presentation.size presentation.size.branch0.'compact' presentation.size.branch1.'default' presentation.size.branch2.'wide' screens screens.FlowScreen",
     "FlowOpenOptions": "context context.VariantContext initialAnswers initialAnswers.Record<string, unknown>",
-    "FlowOutcome": "branch0.result branch0.result.SubmissionResult branch0.status branch1.status branch2.status",
+    "FlowOutcome": "branch0.result branch0.result.SubmissionResult branch0.status branch0.status.'submitted' branch1.status branch1.status.'closed' branch2.status branch2.status.'busy'",
     "OpenedFlow": "close instanceId result result.FlowOutcome result.Promise<FlowOutcome>",
     "FlowHandle": "id open open.FlowOpenOptions open.OpenedFlow"
   },
   "managed/ui": {
-    "ManagedWidgetAPI": "close hide isButtonVisible isOpen open setTheme show"
+    "ManagedWidgetAPI": "close hide isButtonVisible isOpen open setTheme setTheme.branch0.'light' setTheme.branch1.'dark' setTheme.branch2.'auto' show"
   },
   "managed/protocol": {
-    "Feedback": "category description schemaVersion title",
+    "Feedback": "category category.branch0.'bug' category.branch1.'feature' category.branch2.'question' description schemaVersion schemaVersion.1 title",
     "Binding": "Readonly<{ submissionId: string; payloadDigest: string; }> payloadDigest submissionId",
     "TokenProvider": "Binding branch1.Promise<string>",
-    "Outcome": "branch0.receiptId branch0.status branch1.receiptId branch1.status branch2.code branch2.code.ErrorCode branch2.status branch3.status",
+    "Outcome": "branch0.receiptId branch0.status branch0.status.'delivered' branch1.receiptId branch1.status branch1.status.'indeterminate' branch2.code branch2.code.ErrorCode branch2.status branch2.status.'rejected' branch3.status branch3.status.'authorization_failed'",
     "errors": "authority_unavailable const delivery_unavailable forbidden internal_error invalid_capability invalid_request payload_too_large rate_limited replay_detected"
   },
   "managed/presentation-types": {
     "BugDropPresentation": "accentColor"
   },
   "prefill": {
+    "PrefillCategory": "branch0.'bug' branch1.'feature' branch2.'question'",
     "BugDropPrefill": "descriptionTemplates descriptionTemplates.Partial<Record<PrefillCategory, string>> descriptionTemplates.PrefillCategory descriptionTemplates.Record<PrefillCategory, string> email name",
-    "BugDropPrefillProvider": "branch0.BugDropPrefill"
+    "BugDropPrefillProvider": "branch0.BugDropPrefill branch1.null"
   },
   "auth-token": {
-    "BugDropAuthTokenProvider": "branch1.Promise<string>"
+    "BugDropAuthTokenProvider": "branch1.Promise<string> branch2.null"
   },
   "redaction": {},
   "sdk": {
@@ -73,15 +78,18 @@
     "TokenProviderOptions": "path signal signal.AbortSignal",
     "BugDrop": "init init.BugDropBrowserOptions init.BugDropController",
     "BugDropPresentation": "accentColor",
+    "BUGDROP_CONTRACT_VERSION": "1",
     "SubmissionCapability": "expiresAt schemaVersion token",
     "SubmissionBinding": "payloadDigest submissionId",
+    "BugDropTheme": "branch0.'light' branch1.'dark' branch2.'auto'",
+    "BugDropPosition": "branch0.'bottom-right' branch1.'bottom-left'",
     "SubmissionTokenProvider": "SubmissionBinding branch0.SubmissionCapability branch1.Promise<SubmissionCapability> branch1.SubmissionCapability",
     "BugDropBrowserOptions": "applicationId button loadTimeoutMs position position.BugDropPosition presentation presentation.BugDropPresentation theme theme.BugDropTheme tokenProvider tokenProvider.SubmissionTokenProvider widgetUrl",
     "HostedWidgetApi": "close hide isButtonVisible isOpen open setTheme setTheme.BugDropTheme show",
     "BugDropController": "#private HostedWidgetApi Promise<HostedWidgetApi> close close.Promise<void> hide hide.Promise<void> isButtonVisible isButtonVisible.Promise<boolean> isOpen isOpen.Promise<boolean> open open.Promise<void> ready ready.Promise<void> setTheme setTheme.BugDropTheme setTheme.Promise<void> show show.Promise<void>",
-    "BrowserVersionMetadata": "Readonly<{ metadataVersion: 1; browserSdkVersion: string; }> browserSdkVersion metadataVersion",
+    "BrowserVersionMetadata": "Readonly<{ metadataVersion: 1; browserSdkVersion: string; }> browserSdkVersion metadataVersion metadataVersion.1",
     "SubmissionTokenProviderWithMetadata": "BrowserVersionMetadata SubmissionBinding branch0.SubmissionCapability branch1.Promise<SubmissionCapability> branch1.SubmissionCapability",
-    "BugDropOptInOptions": "BugDropBrowserOptions Omit<BugDropBrowserOptions, 'tokenProvider'> tokenProviderWithMetadata tokenProviderWithMetadata.SubmissionTokenProviderWithMetadata",
+    "BugDropOptInOptions": "'tokenProvider' BugDropBrowserOptions Omit<BugDropBrowserOptions, 'tokenProvider'> tokenProviderWithMetadata tokenProviderWithMetadata.SubmissionTokenProviderWithMetadata",
     "BugDropOptIn": "init init.BugDropController init.BugDropOptInOptions"
   }
 }

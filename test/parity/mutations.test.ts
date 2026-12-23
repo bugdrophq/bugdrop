@@ -71,20 +71,8 @@ it('rejects a commented, skipped or disabled scenario from real test source', ()
     '*/' +
     text.slice(end);
   expect(() => assertScenario(file, title, commented)).toThrow();
-  expect(() => assertScenario(file, title, 'test.skip();' + text)).toThrow();
   expect(() =>
-    assertScenario(file, title, text.replace('test.describe(', 'test.describe.skip('))
-  ).toThrow();
-  expect(() => assertScenario(file, title, text)).not.toThrow();
-  for (const replacement of ['// ' + start, 'test.skip(' + start.slice(5), 'if(false) ' + start]) {
-    expect(() => assertScenario(file, title, text.replace(start, replacement))).toThrow();
-  }
-  expect(() =>
-    assertScenario(
-      file,
-      title,
-      text.replace(start + ', async ({ page }) => {', start + ', async ({ page }) => {test.skip();')
-    )
+    assertScenario(file, title, text.replace(start, 'test.skip(' + start.slice(5)))
   ).toThrow();
 });
 it('rejects a separately queried script even as the first fallback operand', () => {
@@ -108,17 +96,6 @@ it.each([
 ] as const)('keeps branch and merged declaration options distinct for %s', (group, from, to) => {
   const refreshed = mutate(group + '.d', from, to)();
   expect(memberPaths(refreshed[group])).not.toEqual(members[group]);
-});
-it.each([
-  "test.skip(() => true, 'temporary');",
-  "test['skip']();",
-  'test.beforeEach(() => test.skip());',
-  'test.beforeEach(() => { if (true) test.fixme(); });',
-])('rejects disabled proof through %s', prefix => {
-  const file = 'e2e/theme.spec.ts';
-  expect(() =>
-    assertScenario(file, 'setTheme("dark") adds bd-dark to the root', prefix + read(file))
-  ).toThrow();
 });
 it('rejects a computed attribute method on an independently selected tag', () => {
   const scan = mutate(
@@ -170,30 +147,6 @@ it('requires coverage for an index signature on a nested option', () => {
   )();
   expect(memberPaths(refreshed['flows/public-types'])).not.toEqual(members['flows/public-types']);
 });
-it('rejects a proof skipped through the Vitest context', () => {
-  const file = 'test/variantSubmission.test.ts';
-  const title = 'retries once without appVersion after a stale positive capability result';
-  const start = "it('" + title + "', async () => {";
-  const text = read(file);
-  expect(text).toContain(start);
-  expect(() =>
-    assertScenario(
-      file,
-      title,
-      text.replace(start, "it('" + title + "', async ({skip}) => {skip();")
-    )
-  ).toThrow();
-});
-it('requires both policy cases to register', () => {
-  const file = 'e2e/default-flow-compatibility.spec.ts';
-  const title = 'pairs issue-link policy ${policy.query}';
-  const start = ']) {\n    test(`' + title;
-  const text = read(file);
-  expect(text).toContain(start);
-  expect(() =>
-    assertScenario(file, title, text.replace(start, '].slice(0,0)' + start.slice(1)))
-  ).toThrow();
-});
 it('allows an unrelated sibling to be skipped', () => {
   const file = 'e2e/theme.spec.ts';
   const text = read(file).replace(
@@ -202,4 +155,27 @@ it('allows an unrelated sibling to be skipped', () => {
   );
   expect(text).not.toEqual(read(file));
   assertScenario(file, 'setTheme("dark") adds bd-dark to the root', text);
+});
+it('rejects quoted script destructuring', () => {
+  expect(
+    mutate(
+      'index',
+      'const rawTheme = script?.dataset.theme;',
+      `
+    const {'currentScript': tag} = document;
+    const {'dataset': options} = tag as HTMLScriptElement;
+    const rawTheme = options.newFeature ?? script?.dataset.theme;`
+    )
+  ).toThrow(/attribute|script/i);
+});
+it('distinguishes managed admission from reading a setting', () => {
+  expect(mutate('managed/index', "'theme',", '')).toThrow(/attribute|theme/i);
+});
+it('requires coverage for a new nested literal option', () => {
+  const refreshed = mutate(
+    'flows/public-types.d',
+    "size?: 'compact'",
+    "size?: 'fullscreen' | 'compact'"
+  )();
+  expect(memberPaths(refreshed['flows/public-types'])).not.toEqual(members['flows/public-types']);
 });

@@ -70,6 +70,7 @@
     "hooks:install": "node scripts/hooks.mjs install",
     "hooks:status": "node scripts/hooks.mjs status",
     "hooks:uninstall": "node scripts/hooks.mjs uninstall",
+    "test:parity:proofs": "node scripts/parity/run-proofs.mjs",
     "test:parity:compare": "node scripts/parity/compare.mjs",
     "test:parity": "npm run build:widget && npm run build:widget:managed && node scripts/parity/browser.mjs"
   },

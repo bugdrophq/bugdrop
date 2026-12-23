@@ -56,7 +56,8 @@ export function widgetSurface(load = read) {
       load
     );
   for (const mode of ['classic', 'managed']) {
-    const attributes = new Set(),
+    const accepted = new Set(),
+      attributes = new Set(),
       events = new Set();
     for (const file of ts.sys.readDirectory(root, ['.ts', '.tsx', '.js', '.mjs']).sort()) {
       if (file.includes('/managed/') !== (mode === 'managed') && !file.endsWith('/locale.ts'))
@@ -83,7 +84,7 @@ export function widgetSurface(load = read) {
         if (ts.isVariableDeclaration(node) && node.name.getText(tree) === 'allowedAttributes')
           for (const item of node.initializer.arguments[0].elements) {
             assert(ts.isStringLiteral(item), 'Dynamic managed attribute');
-            attributes.add(item.text);
+            accepted.add(item.text);
           }
         if (
           ts.isNewExpression(node) &&
@@ -100,6 +101,16 @@ export function widgetSurface(load = read) {
         ts.forEachChild(node, visit);
       }
       visit(tree);
+    }
+    if (mode === 'managed') {
+      // sdkVersion is admitted for loader compatibility but is never read.
+      assert(!attributes.has('sdkVersion'), 'Unreviewed sdkVersion read');
+      assert.deepEqual(
+        accepted,
+        new Set([...attributes, 'sdkVersion']),
+        'Managed attribute mismatch'
+      );
+      attributes.add('sdkVersion');
     }
     contract[mode] = { attributes: [...attributes].sort(), events: [...events].sort() };
   }
@@ -166,9 +177,15 @@ function checkAttribute(node, tree, attributes) {
   }
   if (
     ts.isBindingElement(node) &&
-    ['dataset', 'currentScript', 'getAttribute', 'hasAttribute'].includes(
-      (node.propertyName ?? node.name).getText(tree)
-    )
+    (ts.isComputedPropertyName(node.propertyName ?? node.name) ||
+      [
+        'dataset',
+        'currentScript',
+        'scripts',
+        'attributes',
+        'getAttribute',
+        'hasAttribute',
+      ].includes((node.propertyName ?? node.name).text))
   )
     throw Error('Unclassified attribute binding');
   if (!ts.isPropertyAccessExpression(node)) return;
@@ -271,6 +288,7 @@ export function memberPaths(statements) {
       // Type composition can introduce options without local property nodes.
       if (
         ts.isTypeReferenceNode(node) ||
+        ts.isLiteralTypeNode(node) ||
         ts.isExpressionWithTypeArguments(node) ||
         ts.isIndexedAccessTypeNode(node) ||
         ts.isMappedTypeNode(node) ||
@@ -305,66 +323,11 @@ export function memberPaths(statements) {
   return Object.fromEntries([...result].map(([key, paths]) => [key, [...paths].sort().join(' ')]));
 }
 
+// This only locates the declaration. The execution gate checks each expanded
+// case against fresh Vitest and Playwright results, including runtime skips.
 export function assertScenario(file, title, text = read(file)) {
   const tree = source(file, () => text);
   assert.equal(tree.parseDiagnostics.length, 0, file);
-  const disabled = /\.(skip|fixme|todo|only)(?:If)?$/;
-  const suites = ['describe', 'test.describe'];
-  function checkCases(loop) {
-    const values = loop.expression;
-    const expression = values.getText(tree);
-    if (expression === 'entryPoints' || expression === "['Classic', ...entryPoints] as const") {
-      const fixture = source('test/managed-widget-browser/entry-point-fixture.ts');
-      const declaration = fixture.statements
-        .filter(ts.isVariableStatement)
-        .flatMap(statement => [...statement.declarationList.declarations])
-        .find(item => item.name.getText(fixture) === 'entryPoints');
-      assert.equal(
-        declaration?.initializer?.getText(fixture),
-        "['script tag', 'packed SDK'] as const"
-      );
-      return;
-    }
-    assert(ts.isArrayLiteralExpression(values), 'Indirect proof cases');
-    const policies = values.elements.map(item => {
-      assert(ts.isObjectLiteralExpression(item));
-      const query = item.properties.find(property => property.name?.getText(tree) === 'query');
-      return query?.initializer?.text;
-    });
-    assert.deepEqual(policies, ['showIssueLink=always', 'showIssueLink=never']);
-  }
-  function check(child, suite = false) {
-    if (ts.isBindingElement(child))
-      assert(
-        !['skip', 'fixme', 'todo', 'only'].includes(
-          (child.propertyName ?? child.name).getText(tree)
-        ),
-        'Indirect proof modifier'
-      );
-    if (ts.isElementAccessExpression(child))
-      assert(
-        !['test', 'it', 'describe', 'test.describe'].includes(child.expression.getText(tree)),
-        'Indirect proof modifier'
-      );
-    if (ts.isPropertyAccessExpression(child))
-      assert(!disabled.test(child.getText(tree)), 'Skipped proof: ' + title);
-    if (ts.isCallExpression(child)) {
-      const name = child.expression.getText(tree);
-      // Sibling proofs can have their own conditions. Suite modifiers and
-      // hooks, including callback forms, apply to the selected proof.
-      if (suite && ['it', 'test', ...suites].includes(name)) return;
-      if (
-        suite &&
-        /^(it|test|describe|test\.describe)\.(skip|fixme|todo)$/.test(name) &&
-        child.arguments.length &&
-        (ts.isStringLiteralLike(child.arguments[0]) ||
-          ts.isTemplateExpression(child.arguments[0])) &&
-        (child.arguments.length === 1 || ts.isFunctionLike(child.arguments.at(-1)))
-      )
-        return;
-    }
-    ts.forEachChild(child, node => check(node, suite));
-  }
   let count = 0;
   function visit(node) {
     if (
@@ -372,55 +335,10 @@ export function assertScenario(file, title, text = read(file)) {
       ['test', 'it'].includes(node.expression.getText(tree)) &&
       node.arguments[0]?.getText(tree).slice(1, -1) === title
     ) {
-      assert(ts.isExpressionStatement(node.parent), 'Indirect scenario');
       assert.equal(node.arguments.length, 2, 'Unreviewed proof options');
-      for (let owner = node.parent; owner; owner = owner.parent) {
-        if (ts.isBlock(owner) || ts.isSourceFile(owner)) {
-          check(owner, true);
-          for (const statement of owner.statements) {
-            if (statement.pos >= node.pos) break;
-            assert(
-              !ts.isReturnStatement(statement) &&
-                !ts.isContinueStatement(statement) &&
-                !ts.isBreakStatement(statement),
-              'Unreachable proof'
-            );
-          }
-        }
-        if (ts.isFunctionLike(owner))
-          assert(
-            ts.isCallExpression(owner.parent) &&
-              suites.includes(owner.parent.expression.getText(tree)),
-            'Indirect scenario'
-          );
-        if (ts.isForOfStatement(owner)) checkCases(owner);
-        else
-          assert(
-            ts.isBlock(owner) ||
-              ts.isSourceFile(owner) ||
-              ts.isExpressionStatement(owner) ||
-              ts.isCallExpression(owner) ||
-              ts.isFunctionLike(owner),
-            'Conditional scenario'
-          );
-        if (ts.isCallExpression(owner))
-          assert(
-            suites.includes(owner.expression.getText(tree)) && owner.arguments.length === 2,
-            'Disabled suite'
-          );
-      }
-      const callback = node.arguments.at(-1);
+      const callback = node.arguments[1];
       assert(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback));
-      if (node.expression.getText(tree) === 'it')
-        assert.equal(callback.parameters.length, 0, 'Unreviewed Vitest context');
-      if (ts.isBlock(callback.body)) {
-        const first = callback.body.statements[0];
-        assert(
-          first && !ts.isReturnStatement(first) && !ts.isEmptyStatement(first),
-          'Empty scenario'
-        );
-      }
-      check(callback);
+      assert(!ts.isBlock(callback.body) || callback.body.statements.length, 'Empty proof');
       count++;
     }
     ts.forEachChild(node, visit);
