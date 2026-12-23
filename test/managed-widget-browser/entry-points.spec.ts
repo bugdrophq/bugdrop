@@ -32,13 +32,13 @@ for (const entryPoint of entryPoints) {
         );
         const launcher = host.getByRole('button', { name: 'Feedback', exact: true });
         await expect(launcher).toHaveCSS('background-color', 'rgb(161, 35, 111)');
-        await expect(launcher).toHaveCSS('left', '20px');
+        await expect(launcher).toHaveCSS('left', '0px');
         await launcher.click();
         const dialog = host.getByRole('dialog');
         await expect(dialog).toBeVisible();
         await expect(dialog).toHaveCSS(
           'background-color',
-          theme === 'dark' ? 'rgb(23, 32, 42)' : 'rgb(255, 255, 255)'
+          theme === 'dark' ? 'rgb(15, 23, 42)' : 'rgb(250, 250, 249)'
         );
         await expect(dialog.getByRole('button', { name: 'Send feedback' })).toHaveCSS(
           'background-color',

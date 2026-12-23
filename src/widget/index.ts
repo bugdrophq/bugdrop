@@ -1,3 +1,7 @@
+import { bootstrapManagedWidget, requestsManaged, publishManaged } from './managed';
+import { bindTextSubmission, type TextSubmission } from './managed/receipt';
+import type { ManagedWidgetAPI } from './managed/ui';
+import { managedStrings, type ManagedStrings } from './managed/strings';
 import { postFeedback } from './classic-delivery';
 import { resolveWidgetApiUrl } from './api-url';
 import { getDomNodeCount, getRedactionCount, isFullPageDisabled } from './screenshot';
@@ -73,6 +77,7 @@ type FeedbackAttachment = {
 };
 
 interface WidgetConfig {
+  textSubmission?: TextSubmission;
   repo: string;
   apiUrl: string;
   authTokenProvider?: BugDropAuthTokenProvider;
@@ -391,12 +396,53 @@ function parseCategoryLabels(rawValue: string | undefined): CategoryLabelConfig 
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-bootstrapClassicWidget();
+bootstrapWidget();
 
-function bootstrapClassicWidget() {
+export function bootstrapWidget() {
+  if (
+    'BugDrop' in window ||
+    document.getElementById('bugdrop-host') ||
+    document.getElementById('bugdrop-managed-host')
+  )
+    return;
   // Read config from script tag (fallback to src-based lookup for async/defer)
   const script = (document.currentScript ||
     document.querySelector('script[src*="bugdrop"][src*="widget"]')) as HTMLScriptElement;
+  if (!(script instanceof HTMLScriptElement)) return;
+  if (requestsManaged(script)) {
+    const textSubmission = bootstrapManagedWidget();
+    if (!textSubmission) return;
+    const { locale, theme, position, accent, buttonVisible } = textSubmission;
+    setLocale(locale, 'formal');
+    initWidget({
+      textSubmission,
+      locale,
+      theme,
+      position,
+      showButton: buttonVisible,
+      repo: '',
+      apiUrl: '',
+      font: 'system-ui',
+      buttonStyle: 'label',
+      accentColor: accent?.background ?? '#1769aa',
+      showName: false,
+      requireName: false,
+      showEmail: false,
+      requireEmail: false,
+      buttonDismissible: false,
+      showRestore: false,
+      welcome: 'never',
+      screenshotMode: 'optional',
+      issueLinkVisibility: 'never',
+      sendConsoleLogs: false,
+      formality: 'formal',
+    });
+    return;
+  }
+  bootstrapClassicWidget(script);
+}
+
+function bootstrapClassicWidget(script: HTMLScriptElement) {
   if (!document.currentScript) {
     console.warn(
       '[BugDrop] document.currentScript is null — do not use async or defer on the BugDrop script tag.'
@@ -530,8 +576,6 @@ function bootstrapClassicWidget() {
 
   setLocale(config.locale, config.formality);
 
-  startConsoleLogCapture();
-
   // Validate config
   if (!config.repo) {
     console.error('[BugDrop] Missing data-repo attribute');
@@ -540,6 +584,7 @@ function bootstrapClassicWidget() {
       `[BugDrop] Invalid data-repo format "${config.repo}". Expected "owner/repo" (e.g., "octocat/hello-world").`
     );
   } else {
+    startConsoleLogCapture();
     initWidget(config);
   }
 }
@@ -625,6 +670,7 @@ function getTriggerPositionKey(config: WidgetConfig): string {
 }
 
 function getStoredTriggerTop(config: WidgetConfig): number | null {
+  if (config.textSubmission) return null;
   try {
     const raw = localStorage.getItem(getTriggerPositionKey(config));
     if (!raw) return null;
@@ -637,6 +683,7 @@ function getStoredTriggerTop(config: WidgetConfig): number | null {
 }
 
 function saveTriggerTop(config: WidgetConfig, top: number): void {
+  if (config.textSubmission) return;
   try {
     localStorage.setItem(getTriggerPositionKey(config), String(Math.round(top)));
   } catch {
@@ -835,10 +882,11 @@ function createPullTab(root: HTMLElement, config: WidgetConfig): HTMLElement {
 function initWidget(config: WidgetConfig) {
   // Store config for API access
   _widgetConfig = config;
+  _triggerButton = null;
 
   // If button is not dismissible, clear any stale dismissed state from localStorage
   // This ensures the button shows on non-dismissible pages even after visiting dismissible ones
-  if (!config.buttonDismissible) {
+  if (!config.textSubmission && !config.buttonDismissible) {
     try {
       localStorage.removeItem(BUGDROP_DISMISSED_KEY);
     } catch {
@@ -848,9 +896,10 @@ function initWidget(config: WidgetConfig) {
 
   // Create Shadow DOM for style isolation
   const host = document.createElement('div');
-  host.id = 'bugdrop-host';
+  host.id = config.textSubmission ? 'bugdrop-managed-host' : 'bugdrop-host';
+  if (config.textSubmission) host.lang = config.locale;
   host.style.pointerEvents = 'auto';
-  document.body.appendChild(host);
+  (document.body ?? document.documentElement).appendChild(host);
 
   const shadow = host.attachShadow({ mode: 'open' });
   installRadixDialogCompatibility(host);
@@ -867,6 +916,10 @@ function initWidget(config: WidgetConfig) {
 
   // Inject styles and create root wrapper
   const root = injectStyles(shadow, config);
+  if (config.textSubmission?.accent) {
+    root.style.setProperty('--bd-primary-text', config.textSubmission.accent.foreground);
+    root.classList.add('bd-custom-accent');
+  }
   _widgetRoot = root;
 
   // Determine if button should be rendered
@@ -887,9 +940,6 @@ function initWidget(config: WidgetConfig) {
 
   // Expose the BugDrop API
   exposeBugDropAPI(root, config);
-
-  // Dispatch ready event
-  window.dispatchEvent(new CustomEvent('bugdrop:ready'));
 }
 
 // Create and expose the BugDrop JavaScript API
@@ -901,10 +951,31 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
   let variantManager: VariantManager | undefined;
   let flowManager: FlowManager | undefined;
 
-  window.BugDrop = {
+  const text = config.textSubmission;
+  let retained: HTMLElement | undefined;
+  let focusText: (() => void) | undefined;
+  const shared: ManagedWidgetAPI = {
     // Open the feedback modal programmatically
     open: () => {
-      if (!_isModalOpen) {
+      if (_isModalOpen) return;
+      if (text) {
+        const strings = managedStrings[text.locale];
+        const modal = createModal(root, strings.feedbackFormTitle, '');
+        modal.querySelector('.bd-modal')!.setAttribute('data-role', 'dialog');
+        const close = modal.querySelector<HTMLButtonElement>('.bd-close')!;
+        close.setAttribute('aria-label', strings.closeDialog);
+        close.addEventListener('click', () => {
+          if (modal.isConnected) shared.close();
+        });
+        if (!retained) {
+          retained = document.createElement('div');
+          retained.innerHTML = feedbackForm(config, '', '', '', undefined, strings);
+          focusText = bindTextSubmission(retained, text, strings);
+        }
+        modal.querySelector('.bd-body')!.append(retained);
+        _isModalOpen = true;
+        focusText?.();
+      } else {
         openFeedbackFlow(root, config, { skipWelcome: true });
       }
     },
@@ -912,6 +983,12 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
     // Close the current modal
     close: () => {
       if (_isModalOpen) {
+        if (text) {
+          root.querySelector('.bd-overlay')?.remove();
+          _isModalOpen = false;
+          finishLegacyModalClose(root);
+          return;
+        }
         _activeDefaultJourneyController?.abort();
         _activeDefaultJourneyController = null;
         // Use the screen's close action so its pending result settles, then
@@ -934,7 +1011,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
     show: () => {
       // Clear dismissed state when explicitly called
       try {
-        localStorage.removeItem(BUGDROP_DISMISSED_KEY);
+        if (!text) localStorage.removeItem(BUGDROP_DISMISSED_KEY);
       } catch {
         // localStorage may be blocked
       }
@@ -951,7 +1028,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
         window.requestAnimationFrame(() => {
           if (_triggerButton) reclampVisibleTriggerPosition(_triggerButton, config);
         });
-      } else if (config.showButton) {
+      } else if (config.showButton || text) {
         // Recreate button if it was removed
         createTriggerButton(root, config);
       }
@@ -982,7 +1059,23 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
       applyThemeClass(root, resolved);
       applyCustomStyles(root, config, resolved);
     },
+  };
+  // Fix for data-theme="auto" not following OS changes after init. One
+  // persistent listener gated by `currentMode === 'auto'` so explicit
+  // light/dark modes ignore OS changes. Cleanup fn is discarded — widgets
+  // live for the page lifetime.
+  attachSystemThemeListener(resolved => {
+    if (currentMode !== 'auto') return;
+    applyThemeClass(root, resolved);
+    applyCustomStyles(root, config, resolved);
+  });
 
+  if (text) {
+    publishManaged(shared);
+    return;
+  }
+  window.BugDrop = {
+    ...shared,
     // The sidecar is created only on the first registration. Legacy-only pages
     // do not allocate variant maps, IDs, DOM, listeners, observers, or storage.
     registerVariant: variantConfig => {
@@ -1030,15 +1123,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
     },
   };
 
-  // Fix for data-theme="auto" not following OS changes after init. One
-  // persistent listener gated by `currentMode === 'auto'` so explicit
-  // light/dark modes ignore OS changes. Cleanup fn is discarded — widgets
-  // live for the page lifetime.
-  attachSystemThemeListener(resolved => {
-    if (currentMode !== 'auto') return;
-    applyThemeClass(root, resolved);
-    applyCustomStyles(root, config, resolved);
-  });
+  window.dispatchEvent(new CustomEvent('bugdrop:ready'));
 }
 
 // Helper to create the trigger button (used by show() API and pull tab restore)
@@ -1054,6 +1139,10 @@ function createTriggerButton(root: HTMLElement, config: WidgetConfig, isRestorin
       : t().triggerAriaLabel
   );
 
+  if (config.textSubmission) {
+    trigger.setAttribute('data-action', 'open');
+    trigger.setAttribute('aria-label', t().triggerLabel);
+  }
   if (config.buttonDismissible) {
     const closeBtn = document.createElement('button');
     closeBtn.className = 'bd-trigger-close';
@@ -1102,7 +1191,9 @@ function createTriggerButton(root: HTMLElement, config: WidgetConfig, isRestorin
       _triggerDragMoved = false;
       return;
     }
-    openFeedbackFlow(root, config);
+    if (config.textSubmission) {
+      if (trigger.isConnected) window.BugDrop?.open();
+    } else openFeedbackFlow(root, config);
   });
 }
 
@@ -1461,6 +1552,98 @@ interface FeedbackFormResult {
   prefillSnapshot: BugDropPrefill;
 }
 
+function feedbackForm(
+  config: WidgetConfig,
+  initialDescription: string,
+  nameFieldHtml: string,
+  emailFieldHtml: string,
+  initialValues?: FeedbackFormResult | null,
+  text?: ManagedStrings
+) {
+  return `
+        <form id="feedback-form" ${text ? 'data-role="feedback" novalidate' : ''}>
+          ${
+            text
+              ? ''
+              : `
+          <div class="bd-form-group">
+            <label class="bd-label">${escapeWidgetText(t().categoryLabel)}</label>
+            <div class="bd-category-selector" style="display: flex; gap: 8px; margin-top: 6px;">
+              <label class="bd-category-option" style="flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: var(--bd-border-style); border-radius: var(--bd-radius-sm); cursor: pointer; transition: all 0.15s ease;">
+                <input type="radio" name="category" value="bug" ${getCategoryChecked(initialValues, 'bug')} style="accent-color: var(--bd-primary);" />
+                <span style="font-size: 0.9rem;">🐛 ${escapeWidgetText(t().categoryBug)}</span>
+              </label>
+              <label class="bd-category-option" style="flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: var(--bd-border-style); border-radius: var(--bd-radius-sm); cursor: pointer; transition: all 0.15s ease;">
+                <input type="radio" name="category" value="feature" ${getCategoryChecked(initialValues, 'feature')} style="accent-color: var(--bd-primary);" />
+                <span style="font-size: 0.9rem;">✨ ${escapeWidgetText(t().categoryFeature)}</span>
+              </label>
+              <label class="bd-category-option" style="flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: var(--bd-border-style); border-radius: var(--bd-radius-sm); cursor: pointer; transition: all 0.15s ease;">
+                <input type="radio" name="category" value="question" ${getCategoryChecked(initialValues, 'question')} style="accent-color: var(--bd-primary);" />
+                <span style="font-size: 0.9rem;">❓ ${escapeWidgetText(t().categoryQuestion)}</span>
+              </label>
+            </div>
+          </div>
+          `
+          }
+          <div class="bd-form-group">
+            <label class="bd-label" for="title">${escapeWidgetText(t().titleLabel)} *</label>
+            <input type="text" id="title" ${text ? 'name="title" maxlength="256"' : ''} class="bd-input" required placeholder="${escapeWidgetText(t().titlePlaceholder)}" value="${escapeHtml(initialValues?.title || '')}" />
+          </div>
+          <div class="bd-form-group">
+            <label class="bd-label" for="description">${escapeWidgetText(t().descriptionLabel)}</label>
+            <textarea id="description" ${text ? 'name="description" maxlength="16384" required' : ''} class="bd-textarea" placeholder="${escapeWidgetText(t().descriptionPlaceholder)}">${escapeHtml(initialDescription)}</textarea>
+          </div>
+          ${
+            text
+              ? `
+          <p class="bd-field-hint">${escapeWidgetText(text.plainTextOnly)}</p>
+          <div class="bd-form-group">
+            <label class="bd-label" for="category">${escapeWidgetText(text.optionalCategory)}</label>
+            <select class="bd-input" id="category" name="category">
+              <option value="">${escapeWidgetText(text.noCategory)}</option>
+              <option value="bug">${escapeWidgetText(text.categoryBug)}</option>
+              <option value="feature">${escapeWidgetText(text.categoryFeature)}</option>
+              <option value="question">${escapeWidgetText(text.categoryQuestion)}</option>
+            </select>
+          </div>
+          <p class="bd-field-error" data-role="error" role="alert" hidden></p>`
+              : `
+          ${nameFieldHtml}
+          ${emailFieldHtml}
+          <div class="bd-evidence-block">
+            <div class="bd-evidence-row">
+              ${getScreenshotFormControl(config, initialValues)}
+              ${getUploadFormControl()}
+            </div>
+            <input type="file" id="attachment-upload" accept="${ACCEPTED_UPLOAD_TYPES.join(',')}" multiple class="bd-upload-input" />
+            <div id="attachment-list" class="bd-upload-list" aria-live="polite">${
+              initialValues?.attachments.length ? '' : ''
+            }</div>
+            <p id="attachment-error" class="bd-field-error" hidden></p>
+            ${getConsoleLogsFormControl(config, initialValues)}
+          </div>
+          `
+          }
+          <div class="bd-actions">
+            ${text ? '' : `<button type="button" class="bd-btn bd-btn-secondary" data-action="cancel">${escapeWidgetText(t().cancel)}</button>`}
+            <button type="submit" class="bd-btn bd-btn-primary" id="submit-btn" ${text ? 'data-action="submit"' : ''}>${text ? escapeWidgetText(text.feedbackFormTitle) : config.screenshotMode === 'auto' ? escapeWidgetText(t().submit) : escapeWidgetText(t().continueButton)}</button>
+          </div>
+        </form>
+        ${
+          text
+            ? `<div data-role="result" hidden>
+          <p data-role="status" role="status" aria-live="polite" tabindex="-1"></p>
+          <span data-role="receipt"></span>
+          <div class="bd-actions">
+            <button class="bd-btn bd-btn-secondary" type="button" data-action="check-result" hidden></button>
+            <button class="bd-btn bd-btn-secondary" type="button" data-action="new-report" hidden></button>
+          </div>
+        </div>`
+            : ''
+        }
+      `;
+}
+
 function showFeedbackFormWithScreenshotOption(
   root: HTMLElement,
   config: WidgetConfig,
@@ -1499,53 +1682,7 @@ function showFeedbackFormWithScreenshotOption(
     const modal = createModal(
       root,
       t().feedbackFormTitle,
-      `
-        <form id="feedback-form">
-          <div class="bd-form-group">
-            <label class="bd-label">${escapeWidgetText(t().categoryLabel)}</label>
-            <div class="bd-category-selector" style="display: flex; gap: 8px; margin-top: 6px;">
-              <label class="bd-category-option" style="flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: var(--bd-border-style); border-radius: var(--bd-radius-sm); cursor: pointer; transition: all 0.15s ease;">
-                <input type="radio" name="category" value="bug" ${getCategoryChecked(initialValues, 'bug')} style="accent-color: var(--bd-primary);" />
-                <span style="font-size: 0.9rem;">🐛 ${escapeWidgetText(t().categoryBug)}</span>
-              </label>
-              <label class="bd-category-option" style="flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: var(--bd-border-style); border-radius: var(--bd-radius-sm); cursor: pointer; transition: all 0.15s ease;">
-                <input type="radio" name="category" value="feature" ${getCategoryChecked(initialValues, 'feature')} style="accent-color: var(--bd-primary);" />
-                <span style="font-size: 0.9rem;">✨ ${escapeWidgetText(t().categoryFeature)}</span>
-              </label>
-              <label class="bd-category-option" style="flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: var(--bd-border-style); border-radius: var(--bd-radius-sm); cursor: pointer; transition: all 0.15s ease;">
-                <input type="radio" name="category" value="question" ${getCategoryChecked(initialValues, 'question')} style="accent-color: var(--bd-primary);" />
-                <span style="font-size: 0.9rem;">❓ ${escapeWidgetText(t().categoryQuestion)}</span>
-              </label>
-            </div>
-          </div>
-          <div class="bd-form-group">
-            <label class="bd-label" for="title">${escapeWidgetText(t().titleLabel)} *</label>
-            <input type="text" id="title" class="bd-input" required placeholder="${escapeWidgetText(t().titlePlaceholder)}" value="${escapeHtml(initialValues?.title || '')}" />
-          </div>
-          <div class="bd-form-group">
-            <label class="bd-label" for="description">${escapeWidgetText(t().descriptionLabel)}</label>
-            <textarea id="description" class="bd-textarea" placeholder="${escapeWidgetText(t().descriptionPlaceholder)}">${escapeHtml(initialDescription)}</textarea>
-          </div>
-          ${nameFieldHtml}
-          ${emailFieldHtml}
-          <div class="bd-evidence-block">
-            <div class="bd-evidence-row">
-              ${getScreenshotFormControl(config, initialValues)}
-              ${getUploadFormControl()}
-            </div>
-            <input type="file" id="attachment-upload" accept="${ACCEPTED_UPLOAD_TYPES.join(',')}" multiple class="bd-upload-input" />
-            <div id="attachment-list" class="bd-upload-list" aria-live="polite">${
-              initialValues?.attachments.length ? '' : ''
-            }</div>
-            <p id="attachment-error" class="bd-field-error" hidden></p>
-            ${getConsoleLogsFormControl(config, initialValues)}
-          </div>
-          <div class="bd-actions">
-            <button type="button" class="bd-btn bd-btn-secondary" data-action="cancel">${escapeWidgetText(t().cancel)}</button>
-            <button type="submit" class="bd-btn bd-btn-primary" id="submit-btn">${config.screenshotMode === 'auto' ? escapeWidgetText(t().submit) : escapeWidgetText(t().continueButton)}</button>
-          </div>
-        </form>
-      `
+      feedbackForm(config, initialDescription, nameFieldHtml, emailFieldHtml, initialValues)
     );
 
     const form = modal.querySelector('#feedback-form') as HTMLFormElement;

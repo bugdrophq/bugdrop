@@ -127,6 +127,12 @@ describe('internal default-flow build selector', () => {
     }
     expect(fixedSource).not.toContain('bugdrop-default@1');
     expect(flowSource).toContain('bugdrop-flow@1');
+    expect(flowSource).toContain('bugdrop:presentation-ready');
+    expect(flowSource).toContain('/v1/submissions');
+    expect(flowBuild.files['widget.v9.9.9.js']).toEqual(flowBuild.files['widget.js']);
+    expect(Object.keys(flowBuild.files).filter(name => name.startsWith('widget.managed.'))).toEqual(
+      []
+    );
   }, 40_000);
 
   it('rejects unsupported selector values', () => {

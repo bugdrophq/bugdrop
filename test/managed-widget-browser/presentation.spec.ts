@@ -21,8 +21,7 @@ type FixtureWindow = Window & {
 };
 
 async function fixture(page: Page, packedSdk = 'dist/managed-widget/packed-sdk.js') {
-  const widget = await readFile('dist/managed-widget/widget.managed.v1.js', 'utf8');
-  const classic = await readFile('public/widget.js', 'utf8');
+  const widget = await readFile('public/widget.js', 'utf8');
   const sdk = await readFile(packedSdk, 'utf8');
   const olderWidget = baseline && (await readFile(`${baseline}/widget.managed.v1.js`, 'utf8'));
   await page.route('**/*', async route => {
@@ -37,7 +36,7 @@ async function fixture(page: Page, packedSdk = 'dist/managed-widget/packed-sdk.j
     if (request.pathname === '/classic.js' || request.pathname === '/managed.js') {
       return route.fulfill({
         contentType: 'application/javascript',
-        body: request.pathname === '/classic.js' ? classic : widget,
+        body: widget,
       });
     }
     if (request.pathname === '/older.js' && olderWidget) {
@@ -104,12 +103,12 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addScriptTag({ content: sdk });
     await startManaged(page, { theme, presentation: { accentColor: accent } }, theme === 'dark');
     const managed = page.locator('#bugdrop-managed-host');
-    const launcher = managed.locator('.launcher');
+    const launcher = managed.locator('.bd-trigger');
     await expect(launcher).toHaveCSS('background-color', accentRgb);
     await launcher.click();
     await page.keyboard.press('Tab');
     await expect(managed.locator('textarea')).toHaveCSS('outline-color', accentRgb);
-    await expect(managed.locator('.primary')).toHaveCSS('background-color', accentRgb);
+    await expect(managed.locator('.bd-btn-primary')).toHaveCSS('background-color', accentRgb);
     await page.keyboard.press('Escape');
     await expect(launcher).toBeFocused();
   });
@@ -168,11 +167,11 @@ test('build only mounts valid presentation after a script-scoped acknowledgment'
   await expect(page.locator('#bugdrop-managed-host')).toHaveCount(0);
   await page.locator('body').evaluate(body => (body.style.color = '#000'));
   await mount({ accentColor: 'color-mix(in srgb, currentColor 99%, white)' }, true);
-  await expect(page.locator('#bugdrop-managed-host .launcher')).toHaveCSS(
+  await expect(page.locator('#bugdrop-managed-host .bd-trigger')).toHaveCSS(
     'background-color',
     'rgb(3, 3, 3)'
   );
-  await expect(page.locator('#bugdrop-managed-host .launcher')).toHaveCSS(
+  await expect(page.locator('#bugdrop-managed-host .bd-trigger')).toHaveCSS(
     'color',
     'rgb(255, 255, 255)'
   );
@@ -181,7 +180,7 @@ test('build only mounts valid presentation after a script-scoped acknowledgment'
   await mount({ accentColor: 'rgb(none 100 0 / none)' }, true);
   await expect(page.locator('#bugdrop-managed-host')).toHaveCount(0);
   await mount({ accentColor: 'rgb(none 100 0 / 1)' }, true);
-  await expect(page.locator('#bugdrop-managed-host .launcher')).toHaveCSS(
+  await expect(page.locator('#bugdrop-managed-host .bd-trigger')).toHaveCSS(
     'background-color',
     'rgb(0, 100, 0)'
   );
@@ -191,11 +190,14 @@ test('build only mounts valid presentation after a script-scoped acknowledgment'
     .locator('html')
     .evaluate(root => root.style.setProperty('--fixture-accent', '#fafafa'));
   await mount({ accentColor: 'var(--fixture-accent)' }, true);
-  const launcher = page.locator('#bugdrop-managed-host .launcher');
+  const launcher = page.locator('#bugdrop-managed-host .bd-trigger');
   await expect(launcher).toHaveCSS('background-color', 'rgb(250, 250, 250)');
   await expect(launcher).toHaveCSS('color', 'rgb(0, 0, 0)');
   await launcher.click();
-  await expect(page.locator('#bugdrop-managed-host .primary')).toHaveCSS('color', 'rgb(0, 0, 0)');
+  await expect(page.locator('#bugdrop-managed-host .bd-btn-primary')).toHaveCSS(
+    'color',
+    'rgb(0, 0, 0)'
+  );
   await page.keyboard.press('Tab');
   const textarea = page.locator('#bugdrop-managed-host textarea');
   await expect(textarea).toBeFocused();
@@ -212,9 +214,12 @@ test('older SDK boots the managed widget with its existing defaults', async ({ p
   await page.locator('html').evaluate(root => root.style.setProperty('--bd-primary', 'red'));
   await startManaged(page, { theme: 'dark' });
   const managed = page.locator('#bugdrop-managed-host');
-  await expect(managed.locator('.launcher')).toHaveCSS('background-color', 'rgb(23, 105, 170)');
-  await managed.locator('.launcher').click();
-  await expect(managed.locator('.primary')).toHaveCSS('background-color', 'rgb(23, 105, 170)');
+  await expect(managed.locator('.bd-trigger')).toHaveCSS('background-color', 'rgb(23, 105, 170)');
+  await managed.locator('.bd-trigger').click();
+  await expect(managed.locator('.bd-btn-primary')).toHaveCSS(
+    'background-color',
+    'rgb(23, 105, 170)'
+  );
 });
 
 test('candidate rejects older widget without residue and can retry with the supported one', async ({
@@ -237,7 +242,7 @@ test('candidate rejects older widget without residue and can retry with the supp
     'different presentation configuration'
   );
   await expect(page.locator('#bugdrop-managed-host')).toHaveCount(1);
-  await expect(page.locator('#bugdrop-managed-host .launcher')).toHaveCSS(
+  await expect(page.locator('#bugdrop-managed-host .bd-trigger')).toHaveCSS(
     'background-color',
     accentRgb
   );

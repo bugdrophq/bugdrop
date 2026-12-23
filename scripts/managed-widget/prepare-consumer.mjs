@@ -5,7 +5,6 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import assert from 'node:assert/strict';
-import './build.mjs';
 
 const sdkRoot = process.env.BUGDROP_MANAGED_SDK_ROOT;
 if (!sdkRoot) throw new Error('Set BUGDROP_MANAGED_SDK_ROOT to a built SDK checkout.');

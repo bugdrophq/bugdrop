@@ -671,6 +671,13 @@ export function injectStyles(shadow: ShadowRoot, config: WidgetConfig) {
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--bd-border-focus) 15%, transparent);
     }
 
+    .bd-custom-accent :focus-visible {
+      outline: 3px solid var(--bd-border-focus);
+      outline-offset: 4px;
+      box-shadow: 0 0 0 2px #fff, 0 0 0 4px #000;
+    }
+
+    [data-role="receipt"] { overflow-wrap: anywhere; }
     .bd-textarea {
       min-height: 100px;
       resize: vertical;

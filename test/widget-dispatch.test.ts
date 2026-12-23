@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const capture = vi.hoisted(() => vi.fn());
+vi.mock('../src/widget/console-logs', () => ({ startConsoleLogCapture: capture }));
+const provider = vi.fn();
+const network = vi.fn();
+const managed = {
+  contractVersion: '1',
+  applicationId: 'example',
+  authTokenProvider: 'fixtureProvider',
+};
+const classic = {
+  repo: 'example/project',
+  authTokenProvider: 'fixtureProvider',
+  font: 'system-ui',
+};
+
+async function load(data: Record<string, string>) {
+  const script = document.createElement('script');
+  script.src = 'https://widget.example.com/proxy/widget.js';
+  Object.assign(script.dataset, data);
+  vi.spyOn(document, 'currentScript', 'get').mockReturnValue(script);
+  vi.resetModules();
+  await import('../src/widget/index');
+}
+
+beforeEach(() => {
+  vi.stubGlobal('fixtureProvider', provider);
+  vi.stubGlobal('fetch', network);
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
+});
+afterEach(() => {
+  window.BugDrop?.close();
+  delete window.BugDrop;
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+it.each([
+  { ...classic, applicationId: 'example' },
+  { ...classic, contractVersion: '1' },
+  { ...classic, sdkVersion: '1.0.0' },
+  { ...classic, presentation: '{}' },
+  { ...managed, contractVersion: '2' },
+  { ...managed, contractVersion: 'rich-v1' },
+  { ...managed, format: 'rich-v1' },
+  { ...managed, apiUrl: 'https://example.com/api' },
+  { ...managed, repo: 'example/project' },
+  { ...managed, authTokenProvider: '' },
+  { ...managed, applicationId: '' },
+  { ...managed, screenshot: 'auto' },
+  { ...managed, sendConsoleLogs: 'true' },
+  { ...managed, presentation: '{"version":1,"options":{}}' },
+  { authTokenProvider: 'fixtureProvider' },
+])('rejects incomplete, mixed or unacknowledged installs before side effects %#', async data => {
+  const storage = vi.spyOn(Storage.prototype, 'getItem');
+  const remove = vi.spyOn(Storage.prototype, 'removeItem');
+  await load(data);
+  expect(capture).not.toHaveBeenCalled();
+  expect(storage).not.toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
+  expect(network).not.toHaveBeenCalled();
+  expect(provider).not.toHaveBeenCalled();
+  expect(window.BugDrop).toBeUndefined();
+  expect(document.body.children).toHaveLength(0);
+});
+
+it('keeps repo plus provider classic and ignores a second install', async () => {
+  await load(classic);
+  const first = window.BugDrop;
+  expect(first?.registerFlow).toBeTypeOf('function');
+  await load(managed);
+  await load(classic);
+  expect(window.BugDrop).toBe(first);
+  expect(document.querySelectorAll('#bugdrop-host')).toHaveLength(1);
+  expect(capture).toHaveBeenCalledOnce();
+});
+
+it('mounts V1 synchronously with the public modal and no evidence collection', async () => {
+  const ready = vi.fn(() => window.BugDrop?.open());
+  window.addEventListener('bugdrop:ready', ready, { once: true });
+  vi.stubGlobal('navigator', { locks: {} });
+  await load(managed);
+  expect(ready).toHaveBeenCalledOnce();
+  const root = document.querySelector('#bugdrop-managed-host')?.shadowRoot;
+  expect(root?.querySelector('.bd-root .bd-modal #feedback-form #title')).toBeTruthy();
+  expect(root?.querySelector('input[type=file], .bd-evidence-block')).toBeNull();
+  expect(root?.querySelector('style')?.textContent).not.toContain('@import');
+  expect(window.BugDrop?.registerFlow).toBeUndefined();
+  await load(classic);
+  expect(capture).not.toHaveBeenCalled();
+  expect(network).not.toHaveBeenCalled();
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it('retains a V1 draft, ignores detached controls and allows explicit show', async () => {
+  vi.stubGlobal('navigator', { locks: {} });
+  await load({ ...managed, button: 'false' });
+  const api = window.BugDrop!;
+  expect(api.isButtonVisible()).toBe(false);
+  api.show();
+  expect(api.isButtonVisible()).toBe(true);
+  api.open();
+  const root = document.querySelector('#bugdrop-managed-host')!.shadowRoot!;
+  const oldClose = root.querySelector<HTMLButtonElement>('.bd-close')!;
+  const form = root.querySelector('form')!;
+  root.querySelector<HTMLInputElement>('#title')!.value = 'Draft';
+  root.querySelector<HTMLTextAreaElement>('#description')!.value = 'Details';
+  api.close();
+  form.dispatchEvent(new Event('submit', { cancelable: true }));
+  expect(form.hidden).toBe(false);
+  api.open();
+  oldClose.click();
+  expect(api.isOpen()).toBe(true);
+  expect(root.querySelector<HTMLInputElement>('#title')!.value).toBe('Draft');
+  expect(network).not.toHaveBeenCalled();
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it('blocks an existing unresolved report before editing and never invokes the provider', async () => {
+  vi.stubGlobal('navigator', { locks: {} });
+  localStorage.setItem(
+    'bugdrop:unresolved:v1:["example","https://widget.example.com/v1/submissions"]',
+    'unresolved:previous'
+  );
+  await load(managed);
+  window.BugDrop!.open();
+  const root = document.querySelector('#bugdrop-managed-host')!.shadowRoot!;
+  expect(root.querySelector('form')!.hidden).toBe(true);
+  expect(root.querySelector('[role=status]')!.textContent).toContain('locked');
+  expect(network).not.toHaveBeenCalled();
+  expect(provider).not.toHaveBeenCalled();
+});

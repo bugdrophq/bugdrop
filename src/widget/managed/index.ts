@@ -1,7 +1,8 @@
 import { createRecoveryGuard } from './recovery';
 import { createSubmission } from './transport';
 import { isSubmissionToken, type Binding, type TokenProvider } from './protocol';
-import { createManagedUI, type ManagedWidgetAPI } from './ui';
+import type { TextSubmission } from './receipt';
+import type { ManagedWidgetAPI } from './ui';
 import { parsePresentation } from './presentation';
 import { resolveWidgetLocale, widgetLocaleSetting } from '../locale';
 import { managedStrings } from './strings';
@@ -19,7 +20,7 @@ const allowedAttributes = new Set([
   'locale',
 ]);
 
-function validApplicationId(value: string | undefined): boolean {
+function validApplicationId(value: string | undefined): value is string {
   return (
     typeof value === 'string' && value.length >= 3 && value.length <= 200 && value === value.trim()
   );
@@ -65,13 +66,24 @@ function resolveProvider(script: HTMLScriptElement): TokenProvider | null {
   };
 }
 
-/** Synchronous, opt-in bootstrap for the separately built managed artifact. */
-export function bootstrapManagedWidget(): ManagedWidgetAPI | null {
+// A classic provider alone is not a managed handshake. Any SDK-only
+// attribute commits this tag to strict validation, even an empty attribute.
+export function requestsManaged(script: HTMLScriptElement): boolean {
+  return (
+    script.dataset.applicationId !== undefined ||
+    script.dataset.contractVersion !== undefined ||
+    script.dataset.sdkVersion !== undefined ||
+    script.dataset.presentation !== undefined
+  );
+}
+
+export function bootstrapManagedWidget(): TextSubmission | null {
   const script = document.currentScript;
-  if (!(script instanceof HTMLScriptElement) || 'BugDrop' in window) return null;
+  if (!(script instanceof HTMLScriptElement)) return null;
+  const applicationId = script.dataset.applicationId;
   if (
     script.dataset.contractVersion !== '1' ||
-    !validApplicationId(script.dataset.applicationId) ||
+    !validApplicationId(applicationId) ||
     !Object.keys(script.dataset).every(key => allowedAttributes.has(key))
   )
     return null;
@@ -91,20 +103,9 @@ export function bootstrapManagedWidget(): ManagedWidgetAPI | null {
   const parent = document.body ?? document.documentElement;
   if (!parent || document.getElementById('bugdrop-managed-host')) return null;
   const request = script.dataset.presentation;
-  const host = document.createElement('div');
-  host.id = 'bugdrop-managed-host';
   try {
     const presentation = request === undefined ? {} : parsePresentation(request, parent);
     if (!presentation) return null;
-    const api = createManagedUI(host, {
-      locale: resolveWidgetLocale(widgetLocaleSetting(script), managedStrings),
-      theme,
-      position,
-      buttonVisible: button !== 'false',
-      accent: presentation.accent,
-      guard: createRecoveryGuard(script.dataset.applicationId!, endpoint),
-      createSubmission: feedback => createSubmission(feedback, endpoint, tokenProvider),
-    });
     // An opted-in widget mounts only if the initiating loader accepts the staged configuration.
     if (
       request !== undefined &&
@@ -113,14 +114,27 @@ export function bootstrapManagedWidget(): ManagedWidgetAPI | null {
       )
     )
       return null;
-    parent.append(host);
-    (window as unknown as { BugDrop?: ManagedWidgetAPI }).BugDrop = api;
-    window.dispatchEvent(new CustomEvent('bugdrop:ready'));
-    return api;
+    if (
+      'BugDrop' in window ||
+      document.getElementById('bugdrop-host') ||
+      document.getElementById('bugdrop-managed-host')
+    )
+      return null;
+    return {
+      locale: resolveWidgetLocale(widgetLocaleSetting(script), managedStrings),
+      theme,
+      position,
+      buttonVisible: button !== 'false',
+      accent: presentation.accent,
+      guard: createRecoveryGuard(applicationId, endpoint),
+      createSubmission: feedback => createSubmission(feedback, endpoint, tokenProvider),
+    };
   } catch {
-    host.remove();
     return null;
   }
 }
 
-if (typeof document !== 'undefined') bootstrapManagedWidget();
+export function publishManaged(api: ManagedWidgetAPI) {
+  Object.assign(window, { BugDrop: api });
+  window.dispatchEvent(new CustomEvent('bugdrop:ready'));
+}

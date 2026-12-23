@@ -126,14 +126,9 @@ export function widgetSurface(load = read) {
     }
     if (mode === 'managed') {
       assert.equal(admissionChecks, 1, 'Missing or repeated allowlist check');
-      // sdkVersion is admitted for loader compatibility but is never read.
-      assert(!attributes.has('sdkVersion'), 'Unreviewed sdkVersion read');
-      assert.deepEqual(
-        accepted,
-        new Set([...attributes, 'sdkVersion']),
-        'Managed attribute mismatch'
-      );
-      attributes.add('sdkVersion');
+      // An SDK version marker also prevents a mixed install from falling back to classic.
+      assert(attributes.has('sdkVersion'), 'Missing SDK marker check');
+      assert.deepEqual(accepted, attributes, 'Managed attribute mismatch');
     }
     contract[mode] = { attributes: [...attributes].sort(), events: [...events].sort() };
   }
@@ -169,6 +164,8 @@ function checkAttribute(node, tree, attributes) {
         'resolveWidgetApiUrl',
         'endpointFromScript',
         'resolveProvider',
+        'requestsManaged',
+        'bootstrapClassicWidget',
       ].includes(parent.expression.getText(tree))
     )
       return;
@@ -184,6 +181,8 @@ function checkAttribute(node, tree, attributes) {
           [
             'bootstrapClassicWidget',
             'bootstrapManagedWidget',
+            'bootstrapWidget',
+            'requestsManaged',
             'widgetLocaleSetting',
             'endpointFromScript',
           ].includes(ancestor.name?.text)

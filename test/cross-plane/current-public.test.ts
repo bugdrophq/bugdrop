@@ -26,6 +26,7 @@ import widgetFlow from './fixtures/current-public-baseline.v22.json';
 import screenshotExports from './fixtures/current-public-baseline.v23.json';
 import installationExports from './fixtures/current-public-baseline.v24.json';
 import parity from './fixtures/current-public-baseline.v25.json';
+import unified from './fixtures/current-public-baseline.v26.json';
 
 function isPublicPath(path: string): boolean {
   return (
@@ -37,12 +38,17 @@ function isPublicPath(path: string): boolean {
   );
 }
 
+// Only historical manifests predate the shared browser entry.
+function shippedPath(path: string) {
+  return isPublicPath(path) || path.startsWith('src/widget/managed/');
+}
+
 function publicFiles(): string[] {
   return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
     encoding: 'utf8',
   })
     .split('\0')
-    .filter(isPublicPath)
+    .filter(shippedPath)
     .sort();
 }
 
@@ -395,9 +401,32 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
     );
   }, 30_000);
 
+  it('preserves the pre-unification contract and its historical filter', () => {
+    const commit = unified.approvedDelta.baseCommit;
+    const paths = publicFilesAt(commit);
+    const base = parity.approvedDelta.baseCommit;
+    const prior = publicFilesAt(base);
+    const changed = paths.filter(
+      path =>
+        !prior.includes(path) ||
+        !execFileSync('git', ['show', `${commit}:${path}`]).equals(
+          execFileSync('git', ['show', `${base}:${path}`])
+        )
+    );
+    expect([...changed, ...prior.filter(path => !paths.includes(path))].sort()).toEqual(
+      parity.approvedDelta.changedPublicSources
+    );
+    expect(prior.filter(path => !paths.includes(path))).toEqual([]);
+    expect(paths.length).toBe(parity.fileCount);
+    expect(fingerprint(paths, path => execFileSync('git', ['show', `${commit}:${path}`]))).toBe(
+      parity.sha256
+    );
+  }, 30_000);
+
   it('limits the latest change to its declared public source delta', () => {
     const paths = publicFiles();
-    const base = parity.approvedDelta.baseCommit;
+    expect(unified.approvedDelta.previousSha256).toBe(parity.sha256);
+    const base = unified.approvedDelta.baseCommit;
     const prior = publicFilesAt(base);
     const changed = paths.filter(
       path =>
@@ -405,15 +434,18 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
         !readFileSync(path).equals(execFileSync('git', ['show', `${base}:${path}`]))
     );
     expect([...changed, ...prior.filter(path => !paths.includes(path))].sort()).toEqual(
-      parity.approvedDelta.changedPublicSources
+      unified.approvedDelta.changedPublicSources
     );
     expect(prior.filter(path => !paths.includes(path))).toEqual([]);
-    expect(paths.length).toBe(parity.fileCount);
-    expect(fingerprint(paths, readFileSync)).toBe(parity.sha256);
+    expect(paths.length).toBe(unified.fileCount);
+    expect(fingerprint(paths, readFileSync)).toBe(unified.sha256);
   }, 30_000);
 
   it.each([
     'src/index.ts',
+    'src/widget/managed/transport.ts',
+    'src/widget/managed/receipt.ts',
+    'src/widget/managed/index.ts',
     'src/widget/classic-delivery.ts',
     'src/lib/evidence.ts',
     'wrangler.toml',
@@ -434,6 +466,6 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
       const bytes = readFileSync(path);
       return path === target ? Buffer.concat([bytes, Buffer.from('\nMANAGED_MUTATION')]) : bytes;
     });
-    expect(hash).not.toBe(parity.sha256);
+    expect(hash).not.toBe(unified.sha256);
   });
 });

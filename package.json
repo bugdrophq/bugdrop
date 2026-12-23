@@ -60,7 +60,6 @@
     "check:workflow-permissions": "node scripts/check-workflow-permissions.mjs",
     "validate": "npm run lint && npm run format:check && npm run typecheck && npm run verify:unused && npm run test",
     "build:managed:v2": "node scripts/build-managed-v2.mjs",
-    "build:widget:managed": "node scripts/managed-widget/build.mjs",
     "test:widget:managed": "npm run build:widget && node scripts/managed-widget/prepare-consumer.mjs && playwright test --config playwright.managed-widget.config.ts",
     "knip:production": "knip --production",
     "knip:report": "node scripts/knip-report.mjs",
@@ -72,7 +71,7 @@
     "hooks:uninstall": "node scripts/hooks.mjs uninstall",
     "test:parity:proofs": "node scripts/parity/run-proofs.mjs",
     "test:parity:compare": "node scripts/parity/compare.mjs",
-    "test:parity": "npm run build:widget && npm run build:widget:managed && node scripts/parity/browser.mjs"
+    "test:parity": "npm run build:widget && node scripts/parity/browser.mjs"
   },
   "overrides": {
     "jsdom": {

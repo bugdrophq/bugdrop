@@ -92,10 +92,13 @@ The direct managed tag accepts `data-locale`. Without it, the managed tag and
 packed SDK use the host page's `<html lang>`. Managed supports Czech and falls
 back to English. The pinned SDKs do not require a locale option.
 
-`npm run build:widget:managed` writes `dist/managed-widget/manifest.json` beside
-the bundle. It records the local `filename`, `sizeBytes`, full `sha256`, and
-checksum-addressed `hostedFilename`. Verify the local file against the manifest
-before uploading those bytes to `https://widget.bugdrop.dev/<hostedFilename>`.
+`npm run build:widget` builds the single browser entry at `public/widget.js`.
+The parity fixture computes the digest from those bytes, serves them at an
+isolated checksum-addressed URL, and verifies the browser response. The SDK
+consumer in `dist/managed-widget/` is a test harness. Run `npm run test:parity`
+to compare both published SDK entries with their original hosted default and
+an explicit local candidate override. This check reads the public registry and
+the pinned script. It sends no reports. Local builds never change a hosted pin.
 
 Widget CI tests changes against a pinned SDK revision. SDK CI tests changes
 against a pinned Widget revision. Update those pins through reviewed PRs when
