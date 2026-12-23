@@ -1,4 +1,8 @@
-import { redactConsoleLogMessage } from './console-log-redaction';
+import {
+  redactConsoleLogMessage,
+  MAX_CONSOLE_LOG_ENTRIES as MAX_ENTRIES,
+  MAX_CONSOLE_LOG_MESSAGE_CHARS as MAX_MESSAGE_LENGTH,
+} from './console-log-redaction';
 
 type ConsoleLogLevel = 'log' | 'info' | 'warn' | 'error';
 
@@ -10,9 +14,6 @@ export interface ConsoleLogEntry {
   lineNumber?: number;
   columnNumber?: number;
 }
-
-const MAX_ENTRIES = 50;
-const MAX_MESSAGE_LENGTH = 1000;
 
 const capturedLogs: ConsoleLogEntry[] = [];
 let hasStarted = false;

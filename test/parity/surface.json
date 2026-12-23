@@ -1,0 +1,197 @@
+{
+  "public-api": [
+    "export type { BugDropPublicAPI, HeadlessSubmitOptions, LongTextField, MountedVariant, OpenedVariant, RatingField, ShortTextField, SingleChoiceField, SubmissionResult, VariantClassification, VariantConfig, VariantContext, VariantContextValue, VariantContent, VariantField, VariantHandle, VariantIssueSection, VariantMountOptions, VariantOpenOptions, VariantOutcome, VariantTheme, } from './variants/public-types';",
+    "export type { AttachmentsField, CheckboxField, FlowCondition, FlowConfig, FlowField, FlowForm, FlowHandle, FlowIssueSection, FlowOpenOptions, FlowOutcome, FlowScreen, FlowTextField, FlowSubmitAction, FlowScreenTransition, FlowScreenTransitionFrame, FlowScreenTransitionMotion, FormScreen, MessageScreen, OpenedFlow, ScreenshotScreen, } from './flows/public-types';",
+    "import type { BugDropPublicAPI } from './variants/public-types';",
+    "declare global { interface Window { BugDrop?: BugDropPublicAPI; } }"
+  ],
+  "variants/public-types": [
+    "export type VariantClassification = 'bug' | 'feature' | 'question' | 'feedback';",
+    "export type VariantTheme = 'light' | 'dark' | 'auto';",
+    "export type VariantContextValue = string | number | boolean | null;",
+    "export type VariantContext = Record<string, VariantContextValue>;",
+    "export interface VariantContent { title: string; description?: string; submitLabel?: string; cancelLabel?: string; successTitle?: string; successMessage?: string; }",
+    "interface BaseField { id: string; label: string; helpText?: string; required?: boolean; layout?: { span?: 1 | 2; }; }",
+    "export interface ShortTextField extends BaseField { type: 'shortText'; placeholder?: string; minLength?: number; maxLength?: number; }",
+    "export interface LongTextField extends BaseField { type: 'longText'; placeholder?: string; rows?: number; minLength?: number; maxLength?: number; }",
+    "export interface RatingField extends BaseField { type: 'rating'; scale?: 5 | 10; icon?: 'star' | 'number'; lowLabel?: string; highLabel?: string; }",
+    "export interface SingleChoiceField extends BaseField { type: 'singleChoice'; options: Array<{ value: string; label: string; description?: string; }>; display?: 'radio' | 'cards' | 'buttons'; }",
+    "export type VariantField = ShortTextField | LongTextField | RatingField | SingleChoiceField;",
+    "export type VariantIssueSection = { heading: string; field: string; format?: 'text' | 'quote' | 'stars' | 'choice'; omitWhenEmpty?: boolean; } | { heading: string; context: string; format?: 'text' | 'code'; omitWhenEmpty?: boolean; };",
+    "export interface VariantConfig { id: string; configVersion?: 1; presentation: { kind: 'modal'; size?: 'compact' | 'default' | 'wide'; columns?: 1 | 2; } | { kind: 'inline'; columns?: 1 | 2; }; appearance?: { theme?: VariantTheme; accentColor?: string; density?: 'compact' | 'comfortable'; }; content: VariantContent; fields: VariantField[]; issue: { classification?: VariantClassification; title: string; sections?: VariantIssueSection[]; }; }",
+    "export interface VariantOpenOptions { context?: VariantContext; initialAnswers?: Record<string, unknown>; }",
+    "export type VariantMountOptions = VariantOpenOptions;",
+    "export interface HeadlessSubmitOptions { context?: VariantContext; submissionId?: string; }",
+    "export interface SubmissionResult { issueNumber: number; issueUrl: string; isPublic: boolean; labelMappingWarnings?: string[]; }",
+    "export type VariantOutcome = { status: 'submitted'; result: SubmissionResult; } | { status: 'closed'; } | { status: 'busy'; };",
+    "export interface OpenedVariant { readonly instanceId: string; readonly result: Promise<VariantOutcome>; close(): void; }",
+    "export interface MountedVariant { readonly instanceId: string; reset(): void; unmount(): void; }",
+    "export interface VariantHandle { readonly id: string; open(options?: VariantOpenOptions): OpenedVariant; mount(target: HTMLElement, options?: VariantMountOptions): MountedVariant; submit(answers: Record<string, unknown>, options?: HeadlessSubmitOptions): Promise<SubmissionResult>; }",
+    "export interface BugDropPublicAPI { open(): void; close(): void; hide(): void; show(): void; isOpen(): boolean; isButtonVisible(): boolean; setTheme(mode: VariantTheme): void; registerVariant(config: VariantConfig): VariantHandle; registerFlow(config: import('../flows/public-types').FlowConfig): import('../flows/public-types').FlowHandle; }"
+  ],
+  "flows/public-types": [
+    "import type { SubmissionResult, VariantContext, VariantField, VariantTheme, } from '../variants/public-types';",
+    "export interface CheckboxField { id: string; type: 'checkbox'; label: string; helpText?: string; required?: boolean; initialValue?: boolean; layout?: { span?: 1 | 2; }; }",
+    "export interface AttachmentsField { id: string; type: 'attachments'; label: string; helpText?: string; required?: boolean; maxFiles?: number; maxFileSize?: number; accept?: string[]; layout?: { span?: 1 | 2; }; }",
+    "export type FlowTextField = Extract<VariantField, { type: 'shortText' | 'longText'; }> & { prefillFromContext?: string; };",
+    "export type FlowField = Exclude<VariantField, { type: 'shortText' | 'longText'; }> | FlowTextField | CheckboxField | AttachmentsField;",
+    "export type FlowScalar = string | number | boolean | null;",
+    "export type FlowCondition = { answer: string; equals: FlowScalar; } | { context: string; equals: FlowScalar; } | { all: FlowCondition[]; } | { any: FlowCondition[]; };",
+    "export interface FlowForm { id: string; title: string; description?: string; fields: FlowField[]; }",
+    "interface BaseScreen { id: string; when?: FlowCondition; }",
+    "export interface MessageScreen extends BaseScreen { type: 'message'; title: string; description?: string; continueLabel?: string; }",
+    "export interface FormScreen extends BaseScreen { type: 'form'; form: string; continueLabel?: string; backLabel?: string; submitActions?: FlowSubmitAction[]; quotePreview?: string[]; }",
+    "export interface FlowSubmitAction { label: string; metadata: Record<string, FlowScalar>; }",
+    "export interface ScreenshotScreen extends BaseScreen { type: 'screenshot'; title?: string; description?: string; mode: 'optional' | 'auto' | 'required'; continueLabel?: string; backLabel?: string; }",
+    "export type FlowScreen = MessageScreen | FormScreen | ScreenshotScreen;",
+    "export interface FlowScreenTransitionFrame { opacity?: number; translateX?: number; translateY?: number; scale?: number; }",
+    "export interface FlowScreenTransitionMotion { enterFrom: FlowScreenTransitionFrame; exitTo: FlowScreenTransitionFrame; }",
+    "export type FlowScreenTransition = { kind: 'none'; } | { kind: 'slide-horizontal' | 'slide-vertical' | 'fade' | 'scale-fade'; durationMs?: number; } | { kind: 'custom'; durationMs?: number; easing?: 'standard' | 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out'; forward: FlowScreenTransitionMotion; backward: FlowScreenTransitionMotion; };",
+    "export type FlowIssueSection = { heading: string; answer: string; format?: 'text' | 'quote' | 'stars' | 'choice' | 'code'; omitWhenEmpty?: boolean; } | { heading: string; context: string; format?: 'text' | 'code'; omitWhenEmpty?: boolean; };",
+    "export interface FlowConfig { configVersion: 1; id: string; presentation: { kind: 'modal'; size?: 'compact' | 'default' | 'wide'; columns?: 1 | 2; screenTransition?: FlowScreenTransition; }; appearance?: { theme?: VariantTheme; accentColor?: string; density?: 'compact' | 'comfortable'; }; content?: { successTitle?: string; successMessage?: string; cancelLabel?: string; }; forms: FlowForm[]; screens: FlowScreen[]; issue: { classification?: 'bug' | 'feature' | 'question'; title: string; sections?: FlowIssueSection[]; }; evidence?: { attachments?: string; sendConsoleLogs?: string; submitter?: { name?: string; email?: string; }; }; }",
+    "export interface FlowOpenOptions { context?: VariantContext; initialAnswers?: Record<string, unknown>; }",
+    "export type FlowOutcome = { status: 'submitted'; result: SubmissionResult; } | { status: 'closed'; } | { status: 'busy'; };",
+    "export interface OpenedFlow { readonly instanceId: string; readonly result: Promise<FlowOutcome>; close(): void; }",
+    "export interface FlowHandle { readonly id: string; open(options?: FlowOpenOptions): OpenedFlow; }"
+  ],
+  "managed/ui": [
+    "export interface ManagedWidgetAPI { open(): void; close(): void; hide(): void; show(): void; isOpen(): boolean; isButtonVisible(): boolean; setTheme(theme: 'light' | 'dark' | 'auto'): void; }"
+  ],
+  "managed/protocol": [
+    "export type Feedback = { schemaVersion: 1; title: string; description: string; category?: 'bug' | 'feature' | 'question'; };",
+    "export type Binding = Readonly<{ submissionId: string; payloadDigest: string; }>;",
+    "export type TokenProvider = (binding: Binding) => string | Promise<string>;",
+    "type ErrorCode = keyof typeof errors;",
+    "export type Outcome = { status: 'delivered'; receiptId: string; } | { status: 'indeterminate'; receiptId?: string; } | { status: 'rejected'; code: ErrorCode; } | { status: 'authorization_failed'; };",
+    "const errors = { invalid_request: [400, false], invalid_capability: [401, false], forbidden: [403, false], replay_detected: [409, false], payload_too_large: [413, false], rate_limited: [429, true], authority_unavailable: [503, true], delivery_unavailable: [503, true], internal_error: [500, true], } as const;"
+  ],
+  "managed/presentation-types": ["export interface BugDropPresentation { accentColor?: string; }"],
+  "prefill": [
+    "type PrefillCategory = 'bug' | 'feature' | 'question';",
+    "export interface BugDropPrefill { name?: string; email?: string; descriptionTemplates?: Partial<Record<PrefillCategory, string>>; }",
+    "type BugDropPrefillProvider = () => BugDropPrefill | null | undefined;"
+  ],
+  "auth-token": [
+    "export type BugDropAuthTokenProvider = () => string | Promise<string> | null | undefined;"
+  ],
+  "classic": {
+    "attributes": [
+      "apiUrl",
+      "appVersion",
+      "authTokenProvider",
+      "bg",
+      "borderColor",
+      "borderWidth",
+      "button",
+      "buttonDismissible",
+      "buttonStyle",
+      "categoryLabels",
+      "color",
+      "dismissDuration",
+      "elementContextMaxArea",
+      "font",
+      "formality",
+      "icon",
+      "label",
+      "locale",
+      "position",
+      "prefillProvider",
+      "radius",
+      "repo",
+      "requireEmail",
+      "requireName",
+      "screenshot",
+      "screenshotScale",
+      "sendConsoleLogs",
+      "shadow",
+      "showEmail",
+      "showIssueLink",
+      "showName",
+      "showRestore",
+      "text",
+      "theme",
+      "welcome"
+    ],
+    "events": ["bugdrop:ready"]
+  },
+  "managed": {
+    "attributes": [
+      "applicationId",
+      "authTokenProvider",
+      "button",
+      "contractVersion",
+      "locale",
+      "position",
+      "presentation",
+      "sdkVersion",
+      "theme"
+    ],
+    "events": ["bugdrop:presentation-ready", "bugdrop:ready"]
+  },
+  "redaction": [
+    "data-bugdrop-mask",
+    "data-bugdrop-redact",
+    "data-bd-redact",
+    "data-bugdrop-redacted"
+  ],
+  "sdk": {
+    "exports": [
+      ".",
+      "./opt-in",
+      "./server",
+      "./server/adapter",
+      "./server/node",
+      "./server/opt-in"
+    ],
+    "types": [
+      "import { S as SubmissionTokenProvider, B as BugDropBrowserOptions, a as BugDropController } from './loader-BVfsTQ38.js';",
+      "export { b as BugDropPosition, c as BugDropPresentation, d as BugDropTheme } from './loader-BVfsTQ38.js';",
+      "declare function createCustomerPolicyTokenProvider(csrfToken: () => string, options?: TokenProviderOptions): SubmissionTokenProvider;",
+      "declare function createAnonymousTokenProvider(options?: TokenProviderOptions): SubmissionTokenProvider;",
+      "interface TokenProviderOptions { path?: string; signal?: AbortSignal; }",
+      "declare class BugDrop { static init(options: BugDropBrowserOptions): BugDropController; }",
+      "export { BugDrop, BugDropBrowserOptions, BugDropController, SubmissionTokenProvider, type TokenProviderOptions, createAnonymousTokenProvider, createCustomerPolicyTokenProvider };",
+      "interface BugDropPresentation { accentColor?: string; }",
+      "declare const BUGDROP_CONTRACT_VERSION: 1;",
+      "interface SubmissionCapability { schemaVersion: typeof BUGDROP_CONTRACT_VERSION; token: string; expiresAt: string; }",
+      "interface SubmissionBinding { submissionId: string; payloadDigest: string; }",
+      "type BugDropTheme = 'light' | 'dark' | 'auto';",
+      "type BugDropPosition = 'bottom-right' | 'bottom-left';",
+      "type SubmissionTokenProvider = (binding: SubmissionBinding) => SubmissionCapability | Promise<SubmissionCapability>;",
+      "interface BugDropBrowserOptions { applicationId: string; tokenProvider: SubmissionTokenProvider; widgetUrl?: string; loadTimeoutMs?: number; theme?: BugDropTheme; position?: BugDropPosition; button?: boolean; presentation?: BugDropPresentation; }",
+      "interface HostedWidgetApi { open(): void; close(): void; hide(): void; show(): void; isOpen(): boolean; isButtonVisible(): boolean; setTheme(mode: BugDropTheme): void; }",
+      "declare class BugDropController { #private; readonly ready: Promise<void>; constructor(apiPromise: Promise<HostedWidgetApi>); open(): Promise<void>; close(): Promise<void>; hide(): Promise<void>; show(): Promise<void>; isOpen(): Promise<boolean>; isButtonVisible(): Promise<boolean>; setTheme(mode: BugDropTheme): Promise<void>; }",
+      "export { type BugDropBrowserOptions as B, type SubmissionTokenProvider as S, BugDropController as a, type BugDropPosition as b, type BugDropPresentation as c, type BugDropTheme as d, type SubmissionBinding as e, type SubmissionCapability as f };",
+      "import { B as BugDropBrowserOptions, e as SubmissionBinding, f as SubmissionCapability, a as BugDropController } from './loader-BVfsTQ38.js';",
+      "type BrowserVersionMetadata = Readonly<{ metadataVersion: 1; browserSdkVersion: string; }>;",
+      "type SubmissionTokenProviderWithMetadata = (binding: SubmissionBinding, metadata: BrowserVersionMetadata) => SubmissionCapability | Promise<SubmissionCapability>;",
+      "interface BugDropOptInOptions extends Omit<BugDropBrowserOptions, 'tokenProvider'> { tokenProviderWithMetadata: SubmissionTokenProviderWithMetadata; }",
+      "declare class BugDropOptIn { static init(options: BugDropOptInOptions): BugDropController; }",
+      "export { type BrowserVersionMetadata, BugDropOptIn, type BugDropOptInOptions, type SubmissionTokenProviderWithMetadata };"
+    ]
+  },
+  "methods": {
+    "shared": ["close", "hide", "isButtonVisible", "isOpen", "open", "setTheme", "show"],
+    "classic": ["registerFlow", "registerVariant"],
+    "root": [
+      "BugDrop",
+      "BugDropController",
+      "createAnonymousTokenProvider",
+      "createCustomerPolicyTokenProvider"
+    ],
+    "optIn": ["BugDropOptIn"]
+  },
+  "interactions": [
+    "draft-lifetime",
+    "attachments",
+    "inline-reset",
+    "inline-unmount",
+    "variant-retry",
+    "conditional-credit",
+    "quote-permission",
+    "reply-preference",
+    "issue-link",
+    "focus-trap",
+    "keyboard"
+  ]
+}

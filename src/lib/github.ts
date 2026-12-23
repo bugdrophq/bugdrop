@@ -1,3 +1,4 @@
+import { sanitizeAttachmentFilename } from './attachment-filename';
 import { managedCanaryBlocked } from './managed-canary-exclusion';
 import { generateGitHubAppJWT } from './jwt';
 import type { Env, FeedbackAttachment, GitHubIssue } from '../types';
@@ -309,15 +310,4 @@ async function uploadBase64Asset(
 
   const data = (await response.json()) as { content: { html_url: string } };
   return data.content.html_url + '?raw=true';
-}
-
-function sanitizeAttachmentFilename(name: string): string {
-  const safe = name
-    .trim()
-    .replace(/[/\\]/g, '-')
-    .replace(/[^A-Za-z0-9._-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
-
-  return safe || 'upload';
 }

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "files": {
+    "src/lib/attachment-filename.ts": "b47254ca1e56d24bcac16fb53cad1b27b80fcf66a7abebe6463734d06b9f01a7",
+    "src/lib/evidence.ts": "820428110519aa7d2d92c4accac674027532a50086f62dc759d702cd5a6291a1",
+    "src/lib/markdown.ts": "f67ea816fff105bbfbd9f66e69ef68acf0a0112a882868fdc01b86ff4a3d1616",
+    "src/widget/console-log-redaction.ts": "17f41cb671abde33df44c689e1c55e92cafd493b1e489b7a0f12cb220f7ab2eb"
+  }
+}

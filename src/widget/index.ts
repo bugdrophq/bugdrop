@@ -1,3 +1,4 @@
+import { postFeedback } from './classic-delivery';
 import { resolveWidgetApiUrl } from './api-url';
 import { getDomNodeCount, getRedactionCount, isFullPageDisabled } from './screenshot';
 import { runScreenshotCaptureFlow } from './capture-flow';
@@ -390,145 +391,157 @@ function parseCategoryLabels(rawValue: string | undefined): CategoryLabelConfig 
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-// Read config from script tag (fallback to src-based lookup for async/defer)
-const script = (document.currentScript ||
-  document.querySelector('script[src*="bugdrop"][src*="widget"]')) as HTMLScriptElement;
-if (!document.currentScript) {
-  console.warn(
-    '[BugDrop] document.currentScript is null — do not use async or defer on the BugDrop script tag.'
-  );
-}
-const rawTheme = script?.dataset.theme;
-if (rawTheme && !isValidTheme(rawTheme)) {
-  console.warn(`[BugDrop] Invalid data-theme "${rawTheme}". Expected "light", "dark", or "auto".`);
-}
-const locale = resolveLocale(widgetLocaleSetting(script));
-const formality = resolveFormality(script?.dataset.formality);
-const requireName = script?.dataset.requireName === 'true';
-const requireEmail = script?.dataset.requireEmail === 'true';
-const rawPosition = script?.dataset.position;
-if (rawPosition && rawPosition !== 'bottom-right' && rawPosition !== 'bottom-left') {
-  console.warn(
-    `[BugDrop] Invalid data-position "${rawPosition}". Expected "bottom-right" or "bottom-left".`
-  );
-}
-const rawButtonStyle = script?.dataset.buttonStyle;
-if (rawButtonStyle && rawButtonStyle !== 'label' && rawButtonStyle !== 'tab') {
-  console.warn(
-    `[BugDrop] Invalid data-button-style "${rawButtonStyle}". Expected "label" or "tab".`
-  );
-}
-const rawDismissDuration = script?.dataset.dismissDuration;
-const dismissDuration = sanitizePositiveInteger(rawDismissDuration);
-if (rawDismissDuration && dismissDuration === undefined) {
-  console.warn(
-    '[BugDrop] Invalid data-dismiss-duration. Expected a positive whole number of days.'
-  );
-}
-const rawScreenshotScale = script?.dataset.screenshotScale;
-const screenshotScale = sanitizeNonNegativeNumber(rawScreenshotScale);
-if (rawScreenshotScale && screenshotScale === undefined) {
-  console.warn('[BugDrop] Invalid data-screenshot-scale. Expected a non-negative number.');
-}
-const rawElementContextMaxArea = script?.dataset.elementContextMaxArea;
-const elementContextMaxArea = sanitizeNonNegativeNumber(rawElementContextMaxArea);
-if (rawElementContextMaxArea && elementContextMaxArea === undefined) {
-  console.warn('[BugDrop] Invalid data-element-context-max-area. Expected a non-negative number.');
-}
-const rawShadow = script?.dataset.shadow;
-const shadow = sanitizeShadowPreset(rawShadow);
-if (rawShadow && !shadow) {
-  console.warn('[BugDrop] Invalid data-shadow. Expected "soft", "hard", or "none".');
-}
-const rawShowIssueLink = script?.dataset.showIssueLink;
-const issueLinkVisibility: IssueLinkVisibility =
-  rawShowIssueLink === 'always' || rawShowIssueLink === 'never' ? rawShowIssueLink : 'public';
-if (rawShowIssueLink && rawShowIssueLink !== 'public' && rawShowIssueLink !== issueLinkVisibility) {
-  console.warn(
-    `[BugDrop] Invalid data-show-issue-link "${rawShowIssueLink}". Expected "public", "always", or "never".`
-  );
-}
-const rawAppVersion = script?.dataset.appVersion;
-const appVersion = parseAppVersion(rawAppVersion);
-if (rawAppVersion !== undefined && appVersion === undefined) {
-  console.warn('[BugDrop] Invalid data-app-version. Expected 1 to 128 printable characters.');
-}
-const config: WidgetConfig = {
-  repo: script?.dataset.repo || '',
-  apiUrl: resolveWidgetApiUrl(script),
-  authTokenProvider: resolveAuthTokenProvider(script?.dataset.authTokenProvider),
-  prefillProviderName: script?.dataset.prefillProvider,
-  appVersion,
-  position: rawPosition === 'bottom-left' ? 'bottom-left' : 'bottom-right',
-  buttonStyle: rawButtonStyle === 'tab' ? 'tab' : 'label',
-  theme: isValidTheme(rawTheme) ? rawTheme : 'auto', // Default to auto-detection
-  // Name/email field configuration (all default to false for backwards compatibility)
-  showName: script?.dataset.showName === 'true' || requireName,
-  requireName,
-  showEmail: script?.dataset.showEmail === 'true' || requireEmail,
-  requireEmail,
-  // Dismissible button configuration
-  buttonDismissible: script?.dataset.buttonDismissible === 'true',
-  dismissDuration,
-  // Show restore pill after dismissing (default true when dismissible, unless explicitly false)
-  showRestore: script?.dataset.showRestore !== 'false',
-  // Button visibility (default true, set to false for API-only mode)
-  showButton: script?.dataset.button !== 'false',
-  // Custom accent color (e.g., "#FF6B35")
-  accentColor: sanitizeCssColor(script?.dataset.color),
-  // Custom icon URL (or 'none' to hide)
-  iconUrl: sanitizeUrl(script?.dataset.icon),
-  // Custom trigger label
-  label: script?.dataset.label || undefined,
-  categoryLabels: parseCategoryLabels(script?.dataset.categoryLabels),
-  // Tier 1 styling customization
-  font: sanitizeCssFontFamily(script?.dataset.font),
-  radius: sanitizeNonNegativePixelValue(script?.dataset.radius)?.toString(),
-  bgColor: sanitizeCssColor(script?.dataset.bg),
-  textColor: sanitizeCssColor(script?.dataset.text),
-  // Tier 2 styling customization
-  borderWidth: sanitizeNonNegativePixelValue(script?.dataset.borderWidth)?.toString(),
-  borderColor: sanitizeCssColor(script?.dataset.borderColor),
-  shadow,
-  // Welcome screen behavior (default: 'once')
-  welcome: (() => {
-    const val = script?.dataset.welcome;
-    if (val === 'false' || val === 'never') return 'never' as const;
-    if (val === 'always') return 'always' as const;
-    return 'once' as const;
-  })(),
-  // Screenshot configuration
-  screenshotMode: (() => {
-    const val = script?.dataset.screenshot;
-    if (val === 'auto' || val === 'required') return val;
-    if (val && val !== 'optional') {
-      console.warn(
-        `[BugDrop] Invalid data-screenshot "${val}". Expected "optional", "auto", or "required".`
-      );
-    }
-    return 'optional' as const;
-  })(),
-  screenshotScale,
-  elementContextMaxArea,
-  issueLinkVisibility,
-  sendConsoleLogs: script?.dataset.sendConsoleLogs === 'true',
-  locale,
-  formality,
-};
+bootstrapClassicWidget();
 
-setLocale(config.locale, config.formality);
+function bootstrapClassicWidget() {
+  // Read config from script tag (fallback to src-based lookup for async/defer)
+  const script = (document.currentScript ||
+    document.querySelector('script[src*="bugdrop"][src*="widget"]')) as HTMLScriptElement;
+  if (!document.currentScript) {
+    console.warn(
+      '[BugDrop] document.currentScript is null — do not use async or defer on the BugDrop script tag.'
+    );
+  }
+  const rawTheme = script?.dataset.theme;
+  if (rawTheme && !isValidTheme(rawTheme)) {
+    console.warn(
+      `[BugDrop] Invalid data-theme "${rawTheme}". Expected "light", "dark", or "auto".`
+    );
+  }
+  const locale = resolveLocale(widgetLocaleSetting(script));
+  const formality = resolveFormality(script?.dataset.formality);
+  const requireName = script?.dataset.requireName === 'true';
+  const requireEmail = script?.dataset.requireEmail === 'true';
+  const rawPosition = script?.dataset.position;
+  if (rawPosition && rawPosition !== 'bottom-right' && rawPosition !== 'bottom-left') {
+    console.warn(
+      `[BugDrop] Invalid data-position "${rawPosition}". Expected "bottom-right" or "bottom-left".`
+    );
+  }
+  const rawButtonStyle = script?.dataset.buttonStyle;
+  if (rawButtonStyle && rawButtonStyle !== 'label' && rawButtonStyle !== 'tab') {
+    console.warn(
+      `[BugDrop] Invalid data-button-style "${rawButtonStyle}". Expected "label" or "tab".`
+    );
+  }
+  const rawDismissDuration = script?.dataset.dismissDuration;
+  const dismissDuration = sanitizePositiveInteger(rawDismissDuration);
+  if (rawDismissDuration && dismissDuration === undefined) {
+    console.warn(
+      '[BugDrop] Invalid data-dismiss-duration. Expected a positive whole number of days.'
+    );
+  }
+  const rawScreenshotScale = script?.dataset.screenshotScale;
+  const screenshotScale = sanitizeNonNegativeNumber(rawScreenshotScale);
+  if (rawScreenshotScale && screenshotScale === undefined) {
+    console.warn('[BugDrop] Invalid data-screenshot-scale. Expected a non-negative number.');
+  }
+  const rawElementContextMaxArea = script?.dataset.elementContextMaxArea;
+  const elementContextMaxArea = sanitizeNonNegativeNumber(rawElementContextMaxArea);
+  if (rawElementContextMaxArea && elementContextMaxArea === undefined) {
+    console.warn(
+      '[BugDrop] Invalid data-element-context-max-area. Expected a non-negative number.'
+    );
+  }
+  const rawShadow = script?.dataset.shadow;
+  const shadow = sanitizeShadowPreset(rawShadow);
+  if (rawShadow && !shadow) {
+    console.warn('[BugDrop] Invalid data-shadow. Expected "soft", "hard", or "none".');
+  }
+  const rawShowIssueLink = script?.dataset.showIssueLink;
+  const issueLinkVisibility: IssueLinkVisibility =
+    rawShowIssueLink === 'always' || rawShowIssueLink === 'never' ? rawShowIssueLink : 'public';
+  if (
+    rawShowIssueLink &&
+    rawShowIssueLink !== 'public' &&
+    rawShowIssueLink !== issueLinkVisibility
+  ) {
+    console.warn(
+      `[BugDrop] Invalid data-show-issue-link "${rawShowIssueLink}". Expected "public", "always", or "never".`
+    );
+  }
+  const rawAppVersion = script?.dataset.appVersion;
+  const appVersion = parseAppVersion(rawAppVersion);
+  if (rawAppVersion !== undefined && appVersion === undefined) {
+    console.warn('[BugDrop] Invalid data-app-version. Expected 1 to 128 printable characters.');
+  }
+  const config: WidgetConfig = {
+    repo: script?.dataset.repo || '',
+    apiUrl: resolveWidgetApiUrl(script),
+    authTokenProvider: resolveAuthTokenProvider(script?.dataset.authTokenProvider),
+    prefillProviderName: script?.dataset.prefillProvider,
+    appVersion,
+    position: rawPosition === 'bottom-left' ? 'bottom-left' : 'bottom-right',
+    buttonStyle: rawButtonStyle === 'tab' ? 'tab' : 'label',
+    theme: isValidTheme(rawTheme) ? rawTheme : 'auto', // Default to auto-detection
+    // Name/email field configuration (all default to false for backwards compatibility)
+    showName: script?.dataset.showName === 'true' || requireName,
+    requireName,
+    showEmail: script?.dataset.showEmail === 'true' || requireEmail,
+    requireEmail,
+    // Dismissible button configuration
+    buttonDismissible: script?.dataset.buttonDismissible === 'true',
+    dismissDuration,
+    // Show restore pill after dismissing (default true when dismissible, unless explicitly false)
+    showRestore: script?.dataset.showRestore !== 'false',
+    // Button visibility (default true, set to false for API-only mode)
+    showButton: script?.dataset.button !== 'false',
+    // Custom accent color (e.g., "#FF6B35")
+    accentColor: sanitizeCssColor(script?.dataset.color),
+    // Custom icon URL (or 'none' to hide)
+    iconUrl: sanitizeUrl(script?.dataset.icon),
+    // Custom trigger label
+    label: script?.dataset.label || undefined,
+    categoryLabels: parseCategoryLabels(script?.dataset.categoryLabels),
+    // Tier 1 styling customization
+    font: sanitizeCssFontFamily(script?.dataset.font),
+    radius: sanitizeNonNegativePixelValue(script?.dataset.radius)?.toString(),
+    bgColor: sanitizeCssColor(script?.dataset.bg),
+    textColor: sanitizeCssColor(script?.dataset.text),
+    // Tier 2 styling customization
+    borderWidth: sanitizeNonNegativePixelValue(script?.dataset.borderWidth)?.toString(),
+    borderColor: sanitizeCssColor(script?.dataset.borderColor),
+    shadow,
+    // Welcome screen behavior (default: 'once')
+    welcome: (() => {
+      const val = script?.dataset.welcome;
+      if (val === 'false' || val === 'never') return 'never' as const;
+      if (val === 'always') return 'always' as const;
+      return 'once' as const;
+    })(),
+    // Screenshot configuration
+    screenshotMode: (() => {
+      const val = script?.dataset.screenshot;
+      if (val === 'auto' || val === 'required') return val;
+      if (val && val !== 'optional') {
+        console.warn(
+          `[BugDrop] Invalid data-screenshot "${val}". Expected "optional", "auto", or "required".`
+        );
+      }
+      return 'optional' as const;
+    })(),
+    screenshotScale,
+    elementContextMaxArea,
+    issueLinkVisibility,
+    sendConsoleLogs: script?.dataset.sendConsoleLogs === 'true',
+    locale,
+    formality,
+  };
 
-startConsoleLogCapture();
+  setLocale(config.locale, config.formality);
 
-// Validate config
-if (!config.repo) {
-  console.error('[BugDrop] Missing data-repo attribute');
-} else if (!/^[^/]+\/[^/]+$/.test(config.repo)) {
-  console.error(
-    `[BugDrop] Invalid data-repo format "${config.repo}". Expected "owner/repo" (e.g., "octocat/hello-world").`
-  );
-} else {
-  initWidget(config);
+  startConsoleLogCapture();
+
+  // Validate config
+  if (!config.repo) {
+    console.error('[BugDrop] Missing data-repo attribute');
+  } else if (!/^[^/]+\/[^/]+$/.test(config.repo)) {
+    console.error(
+      `[BugDrop] Invalid data-repo format "${config.repo}". Expected "owner/repo" (e.g., "octocat/hello-world").`
+    );
+  } else {
+    initWidget(config);
+  }
 }
 
 // Build the trigger button label text
@@ -1834,6 +1847,55 @@ function getCategoryChecked(
   return (initialValues?.category || 'bug') === category ? 'checked' : '';
 }
 
+async function prepareDefaultReport(config: WidgetConfig, data: FeedbackData) {
+  // Build submitter info if provided
+  const submitter = data.name || data.email ? { name: data.name, email: data.email } : undefined;
+
+  // Collect system info
+  const systemInfo = getSystemInfo();
+  const domNodeCount = getDomNodeCount();
+  const consoleLogs: ConsoleLogEntry[] | undefined = data.sendConsoleLogs
+    ? getConsoleLogSnapshot()
+    : undefined;
+
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(await getAuthHeaders(config.authTokenProvider)),
+  };
+  const report = {
+    repo: config.repo,
+    title: data.title,
+    description: data.description,
+    category: data.category,
+    categoryLabels: config.categoryLabels,
+    screenshot: data.screenshot,
+    attachments: data.attachments,
+    consoleLogs,
+    submitter,
+    metadata: {
+      url: systemInfo.url, // Redacted URL (no query params)
+      userAgent: navigator.userAgent,
+      viewport: {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      },
+      timestamp: new Date().toISOString(),
+      appVersion: config.appVersion,
+      elementSelector: data.elementSelector,
+      fullElementSelector: data.fullElementSelector,
+      selectedElementHighlightColor: data.selectedElementHighlightColor || undefined,
+      domNodeCount,
+      fullPageDisabled: isFullPageDisabled(),
+      // Parsed system info
+      browser: systemInfo.browser,
+      os: systemInfo.os,
+      devicePixelRatio: systemInfo.devicePixelRatio,
+      language: systemInfo.language,
+    },
+  };
+  return { headers, report };
+}
+
 async function submitFeedback(
   root: HTMLElement,
   config: WidgetConfig,
@@ -1854,55 +1916,8 @@ async function submitFeedback(
   );
 
   try {
-    // Build submitter info if provided
-    const submitter = data.name || data.email ? { name: data.name, email: data.email } : undefined;
-
-    // Collect system info
-    const systemInfo = getSystemInfo();
-    const domNodeCount = getDomNodeCount();
-    const consoleLogs: ConsoleLogEntry[] | undefined = data.sendConsoleLogs
-      ? getConsoleLogSnapshot()
-      : undefined;
-
-    const response = await fetch(`${config.apiUrl}/feedback`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(await getAuthHeaders(config.authTokenProvider)),
-      },
-      body: JSON.stringify({
-        repo: config.repo,
-        title: data.title,
-        description: data.description,
-        category: data.category,
-        categoryLabels: config.categoryLabels,
-        screenshot: data.screenshot,
-        attachments: data.attachments,
-        consoleLogs,
-        submitter,
-        metadata: {
-          url: systemInfo.url, // Redacted URL (no query params)
-          userAgent: navigator.userAgent,
-          viewport: {
-            width: window.innerWidth,
-            height: window.innerHeight,
-          },
-          timestamp: new Date().toISOString(),
-          appVersion: config.appVersion,
-          elementSelector: data.elementSelector,
-          fullElementSelector: data.fullElementSelector,
-          selectedElementHighlightColor: data.selectedElementHighlightColor || undefined,
-          domNodeCount,
-          fullPageDisabled: isFullPageDisabled(),
-          // Parsed system info
-          browser: systemInfo.browser,
-          os: systemInfo.os,
-          devicePixelRatio: systemInfo.devicePixelRatio,
-          language: systemInfo.language,
-        },
-      }),
-    });
-
+    const { headers, report } = await prepareDefaultReport(config, data);
+    const response = await postFeedback(config.apiUrl, headers, report);
     modal.remove();
     if (signal?.aborted) return;
 

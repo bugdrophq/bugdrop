@@ -1,3 +1,4 @@
+import type { EvidenceError } from '../lib/evidence';
 import { resolveWidgetLocale } from './locale';
 import { cs } from './locales/cs';
 import { de } from './locales/de';
@@ -13,12 +14,7 @@ type FeedbackErrorCode =
   | 'INVALID_SUBMITTER'
   | 'MISSING_REQUIRED_FIELDS'
   | 'INVALID_APP_VERSION'
-  | 'INVALID_SCREENSHOT'
-  | 'SCREENSHOT_TOO_LARGE'
-  | 'INVALID_ATTACHMENT'
-  | 'TOO_MANY_ATTACHMENTS'
-  | 'UNSUPPORTED_ATTACHMENT_TYPE'
-  | 'ATTACHMENT_TOO_LARGE'
+  | EvidenceError
   | 'INVALID_REPOSITORY'
   | 'REPOSITORY_NOT_ALLOWED'
   | 'AUTH_REQUIRED'

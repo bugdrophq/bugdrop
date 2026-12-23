@@ -4,6 +4,7 @@ import type { Context } from 'hono';
 import { GitHubLabelError, createIssue, getInstallationAccess, isRepoPublic } from '../lib/github';
 import {
   escapeMarkdownLiteral,
+  formatFencedBlock,
   formatMarkdownCodeSpan,
   formatMarkdownTableCodeSpan,
 } from '../lib/markdown';
@@ -581,13 +582,6 @@ function normalizeMultilineText(value: string): string {
 
 function escapeTableValue(value: string): string {
   return escapeMarkdownLiteral(normalizeMultilineText(value).replace(/\n/g, ' '));
-}
-
-function formatFencedBlock(value: string): string {
-  const runs = value.match(/`+/g);
-  const length = Math.max(3, runs ? Math.max(...runs.map(run => run.length)) + 1 : 3);
-  const fence = '`'.repeat(length);
-  return `${fence}\n${value}\n${fence}`;
 }
 
 function formatInlineCode(value: string): string {

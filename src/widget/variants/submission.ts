@@ -1,3 +1,4 @@
+import { postFeedback, readIssueResult } from '../classic-delivery';
 import { getAuthHeaders, type BugDropAuthTokenProvider } from '../auth-token';
 import type { HeadlessSubmitOptions, SubmissionResult, VariantConfig } from './public-types';
 import { compileIssueDraft } from './issue-draft';
@@ -27,17 +28,8 @@ export async function submitVariant(
     ...(await getAuthHeaders(transport.authTokenProvider)),
   };
   const appVersion = await resolveAppVersion(transport);
-  const metadata = collectMetadata(appVersion);
-  const payload = {
-    kind: 'bugdrop.variant-submission',
-    schemaVersion: 1,
-    repo: transport.repo,
-    variantId: config.id,
-    submissionId,
-    issue,
-    metadata,
-  };
-  let response = await postVariantSubmission(transport.apiUrl, headers, payload);
+  const payload = variantReport(transport.repo, config.id, submissionId, issue, appVersion);
+  let response = await postFeedback(transport.apiUrl, headers, payload);
   let result = (await response.json()) as Record<string, unknown>;
   if (
     appVersion !== undefined &&
@@ -46,47 +38,14 @@ export async function submitVariant(
     result.error === LEGACY_APP_VERSION_ERROR
   ) {
     console.warn('[BugDrop] Worker does not support app-version metadata; retrying without it.');
-    response = await postVariantSubmission(transport.apiUrl, headers, {
+    response = await postFeedback(transport.apiUrl, headers, {
       ...payload,
-      metadata: { ...metadata, appVersion: undefined },
+      metadata: { ...payload.metadata, appVersion: undefined },
     });
     result = (await response.json()) as Record<string, unknown>;
   }
-  if (!response.ok || result.success !== true) {
-    throw new Error(typeof result.error === 'string' ? result.error : 'Failed to submit feedback');
-  }
-  if (
-    !Number.isInteger(result.issueNumber) ||
-    (result.issueNumber as number) <= 0 ||
-    typeof result.issueUrl !== 'string' ||
-    !isCanonicalIssueUrl(result.issueUrl, transport.repo, result.issueNumber as number) ||
-    typeof result.isPublic !== 'boolean'
-  ) {
-    throw new Error('BugDrop received an invalid Issue result');
-  }
-  return {
-    issueNumber: result.issueNumber as number,
-    issueUrl: result.issueUrl,
-    isPublic: result.isPublic,
-    ...(Array.isArray(result.labelMappingWarnings) &&
-    result.labelMappingWarnings.every(value => typeof value === 'string')
-      ? { labelMappingWarnings: result.labelMappingWarnings as string[] }
-      : {}),
-  };
+  return readIssueResult('variant', transport.repo, response, result);
 }
-
-function postVariantSubmission(
-  apiUrl: string,
-  headers: Record<string, string>,
-  payload: Record<string, unknown>
-): Promise<Response> {
-  return fetch(`${apiUrl}/feedback`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
-  });
-}
-
 async function resolveAppVersion(transport: VariantTransportConfig): Promise<string | undefined> {
   if (transport.appVersion === undefined) return undefined;
   return (await workerSupportsAppVersion(transport.apiUrl)) ? transport.appVersion : undefined;
@@ -203,17 +162,21 @@ function parseOS(userAgent: string): { name: string; version: string } {
   return { name: userAgent.includes('Linux') ? 'Linux' : 'Unknown', version: 'unknown' };
 }
 
-function isCanonicalIssueUrl(url: string, repo: string, issueNumber: number): boolean {
-  try {
-    const parsed = new URL(url);
-    return (
-      parsed.protocol === 'https:' &&
-      parsed.hostname === 'github.com' &&
-      parsed.pathname.toLowerCase() === `/${repo}/issues/${issueNumber}`.toLowerCase() &&
-      !parsed.search &&
-      !parsed.hash
-    );
-  } catch {
-    return false;
-  }
+function variantReport(
+  repo: string,
+  variantId: string,
+  submissionId: string,
+  issue: ReturnType<typeof compileIssueDraft>,
+  appVersion?: string
+) {
+  const metadata = collectMetadata(appVersion);
+  return {
+    kind: 'bugdrop.variant-submission',
+    schemaVersion: 1,
+    repo,
+    variantId,
+    submissionId,
+    issue,
+    metadata,
+  };
 }

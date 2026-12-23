@@ -252,3 +252,38 @@ test('candidate SDK loads an older managed widget when presentation is omitted',
   await expect(page.locator('#bugdrop-managed-host .launcher')).toBeVisible();
   await expect(page.locator('script[data-presentation]')).toHaveCount(0);
 });
+
+test('a classic repository cannot be smuggled through managed presentation', async ({ page }) => {
+  await fixture(page);
+  const result = await page.evaluate(async () => {
+    const tag = document.createElement('script');
+    Object.assign(window, {
+      fixtureProvider: () => {
+        throw Error('Unexpected authorization');
+      },
+    });
+    Object.assign(tag.dataset, {
+      contractVersion: '1',
+      applicationId: 'app_fixture',
+      authTokenProvider: 'fixtureProvider',
+      presentation: JSON.stringify({
+        version: 1,
+        options: { accentColor: 'red', repo: 'example/other' },
+      }),
+    });
+    tag.src = '/managed.js';
+    let staged = false;
+    tag.addEventListener('bugdrop:presentation-ready', event => {
+      staged = true;
+      event.preventDefault();
+    });
+    await new Promise<void>((resolve, reject) => {
+      tag.onload = () => resolve();
+      tag.onerror = () => reject(Error('load failed'));
+      document.body.append(tag);
+    });
+    return { staged, registered: 'BugDrop' in window };
+  });
+  expect(result).toEqual({ staged: false, registered: false });
+  await expect(page.locator('#bugdrop-managed-host')).toHaveCount(0);
+});
