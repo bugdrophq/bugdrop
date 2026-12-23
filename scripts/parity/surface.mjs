@@ -285,32 +285,18 @@ export function memberPaths(statements) {
       declaration.declarationList?.declarations[0].name.getText(tree);
     const paths = result.get(name) ?? new Set();
     function walk(node, path) {
-      // Type composition can introduce options without local property nodes.
-      if (
-        ts.isTypeReferenceNode(node) ||
-        ts.isLiteralTypeNode(node) ||
-        ts.isExpressionWithTypeArguments(node) ||
-        ts.isIndexedAccessTypeNode(node) ||
-        ts.isMappedTypeNode(node) ||
-        ts.isIndexSignatureDeclaration(node) ||
-        ts.isImportTypeNode(node)
-      ) {
-        paths.add([...path, node.getText(tree)].join('.'));
-      }
-      // A property allowed on one alternative is not a proof for any other.
+      // Keep alternatives distinct and let TypeScript classify the full
+      // range of type nodes, including primitive and template literal types.
       if (ts.isUnionTypeNode(node)) {
         node.types.forEach((branch, index) => walk(branch, [...path, 'branch' + index]));
         return;
       }
-      if (
-        ts.isPropertySignature(node) ||
-        ts.isMethodSignature(node) ||
-        ts.isMethodDeclaration(node) ||
-        ts.isPropertyDeclaration(node) ||
-        ts.isPropertyAssignment(node)
-      ) {
-        path = [...path, node.name.getText(tree)];
-        paths.add(path.join('.'));
+      if (ts.isTypeElement(node) || ts.isClassElement(node) || ts.isPropertyAssignment(node)) {
+        path = [...path, node.name?.getText(tree) ?? node.getText(tree)];
+        paths.add(path.join('.') + (node.questionToken ? '?' : ''));
+      }
+      if (ts.isTypeNode(node) && !ts.isTypeLiteralNode(node)) {
+        paths.add([...path, node.getText(tree)].join('.'));
       }
       ts.forEachChild(node, child => walk(child, path));
     }

@@ -179,3 +179,12 @@ it('requires coverage for a new nested literal option', () => {
   )();
   expect(memberPaths(refreshed['flows/public-types'])).not.toEqual(members['flows/public-types']);
 });
+it.each([
+  ["size?: 'compact'", "size?: number | 'compact'"],
+  ["'default' | 'wide';", "'default' | 'wide' | number;"],
+  ["'default' | 'wide';", "'default' | 'wide' | `${number}px`;"],
+  ['content?: {', 'content?: { get newFeature(): string;'],
+])('classifies nested property types and accessors independently: %s to %s', (before, after) => {
+  const refreshed = mutate('flows/public-types.d', before, after)();
+  expect(memberPaths(refreshed['flows/public-types'])).not.toEqual(members['flows/public-types']);
+});
