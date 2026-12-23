@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 25,
+  "description": "Isolate classic bootstrap, report delivery and pure evidence helpers while preserving the existing public interfaces and request formats. Sorted path + NUL + bytes + NUL.",
+  "fileCount": 164,
+  "sha256": "b7e04c89f75ec144583f94cf9438f5ad917a459c0da8150ad63f084b8e5251b9",
+  "approvedDelta": {
+    "previousBaseline": "current-public-baseline.v24.json",
+    "previousSha256": "994636573afe9c6a6d47ddb80f6b394282096a091ccd4c5150a657de6faabfeb",
+    "baseCommit": "176e5b6a6caf97ff9c9bdbefddb94674beef7826",
+    "changedPublicSources": [
+      "src/lib/attachment-filename.ts",
+      "src/lib/evidence.ts",
+      "src/lib/github.ts",
+      "src/lib/markdown.ts",
+      "src/routes/api.ts",
+      "src/routes/structured-feedback.ts",
+      "src/widget/classic-delivery.ts",
+      "src/widget/console-log-redaction.ts",
+      "src/widget/console-logs.ts",
+      "src/widget/flows/submission.ts",
+      "src/widget/i18n.ts",
+      "src/widget/index.ts",
+      "src/widget/variants/submission.ts"
+    ],
+    "reason": "Isolate classic bootstrap, report delivery and pure evidence helpers while preserving the existing public interfaces and request formats."
+  }
+}
