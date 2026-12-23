@@ -87,3 +87,36 @@ it('rejects a commented, skipped or disabled scenario from real test source', ()
     )
   ).toThrow();
 });
+it('rejects a separately queried script even as the first fallback operand', () => {
+  expect(
+    mutate(
+      'index',
+      'const rawTheme = script?.dataset.theme;',
+      `
+    const tag = document.querySelector<HTMLScriptElement>('script[data-repo]');
+    const rawTheme = tag?.dataset.newFeature ?? script?.dataset.theme;`
+    )
+  ).toThrow(/dataset|script/i);
+});
+it.each([
+  ['variants/public-types', "kind: 'inline'; columns", "kind: 'inline'; size?: 'compact'; columns"],
+  [
+    'flows/public-types',
+    'export interface FlowConfig {',
+    'export interface FlowConfig { extras?: {extra?:boolean} }\nexport interface FlowConfig {',
+  ],
+] as const)('keeps branch and merged declaration options distinct for %s', (group, from, to) => {
+  const refreshed = mutate(group + '.d', from, to)();
+  expect(memberPaths(refreshed[group])).not.toEqual(members[group]);
+});
+it.each([
+  "test.skip(() => true, 'temporary');",
+  "test['skip']();",
+  'test.beforeEach(() => test.skip());',
+  'test.beforeEach(() => { if (true) test.fixme(); });',
+])('rejects disabled proof through %s', prefix => {
+  const file = 'e2e/theme.spec.ts';
+  expect(() =>
+    assertScenario(file, 'setTheme("dark") adds bd-dark to the root', prefix + read(file))
+  ).toThrow();
+});

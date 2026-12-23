@@ -125,8 +125,16 @@ function checkAttribute(node, tree, attributes) {
     throw Error('Unclassified attribute binding');
   if (!ts.isPropertyAccessExpression(node)) return;
   if (
-    ['getAttribute', 'hasAttribute', 'getAttributeNS', 'getAttributeNode'].includes(node.name.text)
-  ) {
+    [
+      'attributes',
+      'getAttributeNames',
+      'getAttributeNS',
+      'getAttributeNodeNS',
+      'hasAttributeNS',
+    ].includes(node.name.text)
+  )
+    throw Error('Unclassified attribute access');
+  if (['getAttribute', 'hasAttribute', 'getAttributeNode'].includes(node.name.text)) {
     const arg = ts.isCallExpression(parent) && parent.arguments[0];
     assert(
       arg && ts.isStringLiteral(arg) && !arg.text.toLowerCase().startsWith('data-'),
@@ -156,7 +164,11 @@ function checkAttribute(node, tree, attributes) {
       'Indirect dataset read'
     );
     if (node.expression.getText(tree) === 'script') attributes.add(parent.name.text);
-    else if (!(ts.isBinaryExpression(parent.parent) && parent.parent.left === parent)) {
+    else if (!(
+      ts.isBinaryExpression(parent.parent) &&
+      parent.parent.left === parent &&
+      parent.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    )) {
       assert(
         [
           'button.dataset.view',
@@ -180,10 +192,18 @@ export function memberPaths(statements) {
     ts.ScriptTarget.Latest,
     true
   );
-  const result = {};
+  const result = new Map();
   for (const declaration of tree.statements) {
-    const paths = new Set();
+    const name =
+      declaration.name?.getText(tree) ??
+      declaration.declarationList?.declarations[0].name.getText(tree);
+    const paths = result.get(name) ?? new Set();
     function walk(node, path) {
+      // A property allowed on one alternative is not a proof for any other.
+      if (ts.isUnionTypeNode(node)) {
+        node.types.forEach((branch, index) => walk(branch, [...path, 'branch' + index]));
+        return;
+      }
       if (
         ts.isPropertySignature(node) ||
         ts.isMethodSignature(node) ||
@@ -197,19 +217,35 @@ export function memberPaths(statements) {
       ts.forEachChild(node, child => walk(child, path));
     }
     walk(declaration, []);
-    if (paths.size)
-      result[
-        declaration.name?.getText(tree) ??
-          declaration.declarationList.declarations[0].name.getText(tree)
-      ] = [...paths].sort().join(' ');
+    if (paths.size) {
+      assert(name, 'Unnamed option group');
+      result.set(name, paths);
+    }
   }
-  return result;
+  return Object.fromEntries([...result].map(([key, paths]) => [key, [...paths].sort().join(' ')]));
 }
 
 export function assertScenario(file, title, text = read(file)) {
   const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   assert.equal(tree.parseDiagnostics.length, 0, file);
   const disabled = /\.(skip|fixme|todo|only)(?:If)?$/;
+  const suites = ['describe', 'test.describe'];
+  function check(child, suite = false) {
+    if (ts.isElementAccessExpression(child))
+      assert(
+        !['test', 'it', 'describe', 'test.describe'].includes(child.expression.getText(tree)),
+        'Indirect proof modifier'
+      );
+    if (ts.isPropertyAccessExpression(child))
+      assert(!disabled.test(child.getText(tree)), 'Skipped proof: ' + title);
+    if (ts.isCallExpression(child)) {
+      const name = child.expression.getText(tree);
+      // Sibling proofs can have their own conditions. Suite modifiers and
+      // hooks, including callback forms, apply to the selected proof.
+      if (suite && ['it', 'test', ...suites].includes(name)) return;
+    }
+    ts.forEachChild(child, node => check(node, suite));
+  }
   let count = 0;
   function visit(node) {
     if (
@@ -219,35 +255,28 @@ export function assertScenario(file, title, text = read(file)) {
     ) {
       assert(ts.isExpressionStatement(node.parent), 'Indirect scenario');
       for (let owner = node.parent; owner; owner = owner.parent) {
-        if (ts.isBlock(owner) || ts.isSourceFile(owner)) {
-          for (const statement of owner.statements) {
-            if (ts.isExpressionStatement(statement) && ts.isCallExpression(statement.expression)) {
-              const call = statement.expression;
-              if (
-                disabled.test(call.expression.getText(tree)) &&
-                !call.arguments.some(arg => ts.isArrowFunction(arg) || ts.isFunctionExpression(arg))
-              )
-                throw Error('Skipped suite');
-            }
-          }
-        }
+        if (ts.isBlock(owner) || ts.isSourceFile(owner)) check(owner, true);
+        if (ts.isFunctionLike(owner))
+          assert(
+            ts.isCallExpression(owner.parent) &&
+              suites.includes(owner.parent.expression.getText(tree)),
+            'Indirect scenario'
+          );
         assert(
           !ts.isIfStatement(owner) && !ts.isConditionalExpression(owner),
           'Conditional scenario'
         );
         if (ts.isCallExpression(owner))
-          assert(
-            ['describe', 'test.describe'].includes(owner.expression.getText(tree)),
-            'Disabled suite'
-          );
+          assert(suites.includes(owner.expression.getText(tree)), 'Disabled suite');
       }
       const callback = node.arguments.at(-1);
       assert(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback));
-      assert(!ts.isBlock(callback.body) || callback.body.statements.length > 0, 'Empty scenario');
-      function check(child) {
-        if (ts.isCallExpression(child))
-          assert(!disabled.test(child.expression.getText(tree)), 'Skipped proof: ' + title);
-        ts.forEachChild(child, check);
+      if (ts.isBlock(callback.body)) {
+        const first = callback.body.statements[0];
+        assert(
+          first && !ts.isReturnStatement(first) && !ts.isEmptyStatement(first),
+          'Empty scenario'
+        );
       }
       check(callback);
       count++;
