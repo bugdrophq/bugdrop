@@ -121,7 +121,7 @@ the scanner version, processed count, reachable sources and individual findings.
 The reporter exits unsuccessfully on scan or coverage errors. Run
 `npm run test:knip` to exercise both graphs and the failure controls.
 
-The production profile includes the public Worker, both widget builds, package
+The production profile includes the public Worker, the widget and its V1 adapter, package
 declarations and managed staging Worker manifests. The latter exercise runtime
 code including PostgreSQL, even though they are separate from the public service.
 Keep the explicit Worker and declaration entries marked with `!` for production
