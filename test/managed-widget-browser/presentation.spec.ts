@@ -207,6 +207,18 @@ test('build only mounts valid presentation after a script-scoped acknowledgment'
   );
 });
 
+test('keeps a mid-tone accent readable on hover', async ({ page }) => {
+  test.skip(!candidate, 'Requires a packed SDK with the presentation contract');
+  await fixture(page);
+  await startManaged(page, { presentation: { accentColor: '#777777' } });
+  const managed = page.locator('#bugdrop-managed-host');
+  await managed.locator('.bd-trigger').click();
+  const send = managed.locator('.bd-btn-primary');
+  await send.hover();
+  await expect(send).toHaveCSS('color', 'rgb(0, 0, 0)');
+  await expect(send).toHaveCSS('background-color', 'rgb(119, 119, 119)');
+});
+
 test('older SDK boots the managed widget with its existing defaults', async ({ page }) => {
   const olderSdk = baseline ? `${baseline}/packed-sdk.js` : undefined;
   test.skip(candidate && !olderSdk, 'This candidate run has no older SDK artifact');

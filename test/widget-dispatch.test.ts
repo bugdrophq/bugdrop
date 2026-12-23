@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
 });
 afterEach(() => {
-  window.BugDrop?.close();
+  window.BugDrop?.close?.();
   delete window.BugDrop;
   document.body.replaceChildren();
   vi.restoreAllMocks();
@@ -89,7 +89,15 @@ it('mounts V1 synchronously with the public modal and no evidence collection', a
   expect(root?.querySelector('.bd-root .bd-modal #feedback-form #title')).toBeTruthy();
   expect(root?.querySelector('input[type=file], .bd-evidence-block')).toBeNull();
   expect(root?.querySelector('style')?.textContent).not.toContain('@import');
-  expect(window.BugDrop?.registerFlow).toBeUndefined();
+  expect(Object.keys(window.BugDrop!).sort()).toEqual([
+    'close',
+    'hide',
+    'isButtonVisible',
+    'isOpen',
+    'open',
+    'setTheme',
+    'show',
+  ]);
   await load(classic);
   expect(capture).not.toHaveBeenCalled();
   expect(network).not.toHaveBeenCalled();
@@ -152,14 +160,14 @@ it('supports immediate V1 open from ready before the body is parsed', async () =
     page.append(body);
     await Promise.resolve();
     expect(body.inert).toBe(true);
-    window.BugDrop?.close();
+    window.BugDrop?.close?.();
     expect(body.inert).toBeFalsy();
     expect(root.querySelector('.bd-overlay')).toBeNull();
     expect(page.style.overflow).toBe('auto');
     expect(page.style.getPropertyPriority('overflow')).toBe('important');
   } finally {
     if (!body.isConnected) page.append(body);
-    window.BugDrop?.close();
+    window.BugDrop?.close?.();
     document.querySelector('#bugdrop-managed-host')?.remove();
     page.style.removeProperty('overflow');
   }
@@ -184,4 +192,22 @@ it('restores V1 launcher focus when the opener is removed', async () => {
   window.BugDrop!.close();
   const root = document.querySelector('#bugdrop-managed-host')!.shadowRoot!;
   expect(root.activeElement).toBe(root.querySelector('.bd-trigger'));
+});
+
+it('keeps a named page element from blocking classic initialization', async () => {
+  const named = document.createElement('div');
+  named.id = 'BugDrop';
+  document.body.append(named);
+  Object.defineProperty(window, 'BugDrop', { value: named, configurable: true, writable: true });
+  await load(classic);
+  expect(window.BugDrop?.registerFlow).toBeTypeOf('function');
+  expect(document.getElementById('BugDrop')).toBe(named);
+});
+
+it('keeps the V1 launcher and overlay above high-stacking page content', async () => {
+  await load(managed);
+  window.BugDrop!.open();
+  const root = document.querySelector('#bugdrop-managed-host')!.shadowRoot!;
+  expect(root.querySelector<HTMLElement>('.bd-trigger')!.style.zIndex).toBe('2147483646');
+  expect(root.querySelector<HTMLElement>('.bd-overlay')!.style.zIndex).toBe('2147483647');
 });

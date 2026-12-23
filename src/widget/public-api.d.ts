@@ -49,6 +49,7 @@ import type { BugDropPublicAPI } from './variants/public-types';
 
 declare global {
   interface Window {
+    /** Classic data-repo installs only. SDK installs use their loader's returned controller. */
     BugDrop?: BugDropPublicAPI;
   }
 }

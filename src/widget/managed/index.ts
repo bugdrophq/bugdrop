@@ -2,7 +2,7 @@ import { createRecoveryGuard } from './recovery';
 import { createSubmission } from './transport';
 import { isSubmissionToken, type Binding, type TokenProvider } from './protocol';
 import type { TextSubmission } from './receipt';
-import type { ManagedWidgetAPI } from './ui';
+import type { ManagedWidgetAPI, ManagedWidgetHost } from './ui';
 import { parsePresentation } from './presentation';
 import { resolveWidgetLocale, widgetLocaleSetting } from '../locale';
 import { managedStrings } from './strings';
@@ -134,7 +134,7 @@ export function bootstrapManagedWidget(): TextSubmission | null {
   }
 }
 
-export function publishManaged(api: ManagedWidgetAPI) {
-  Object.assign(window, { BugDrop: api });
-  window.dispatchEvent(new CustomEvent('bugdrop:ready'));
+export function publishManaged(host: ManagedWidgetHost, api: ManagedWidgetAPI) {
+  host.BugDrop = api;
+  host.dispatchEvent(new CustomEvent('bugdrop:ready'));
 }

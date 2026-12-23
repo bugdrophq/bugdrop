@@ -88,6 +88,13 @@ widget build and run the same presentation, accessibility, and delivery scenario
 Delivery requests are intercepted in the browser. The classic self-hosted script
 continues to use its existing compatibility suites.
 
+The `bugdrop` package declarations describe classic `data-repo` installs.
+Classic pages can call `window.BugDrop.registerFlow` and `registerVariant`
+after checking that the widget is present. SDK clients should use the
+controller returned by their SDK entry. A direct V1 tag has only the seven
+lifecycle and presentation methods. Loading identical bytes does not add
+registration support to a V1 handshake.
+
 The direct managed tag accepts `data-locale`. Without it, the managed tag and
 packed SDK use the host page's `<html lang>`. Managed supports Czech and falls
 back to English. The pinned SDKs do not require a locale option.

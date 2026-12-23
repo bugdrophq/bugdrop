@@ -57,7 +57,9 @@ describe('published FlowConfig declarations', () => {
         join(temporaryRoot, 'consumer.ts'),
         [
           "import type { BugDropPublicAPI, FlowConfig, FlowHandle, FlowScreenTransition, FlowScreenTransitionMotion } from 'bugdrop';",
+          "import type { VariantConfig, VariantHandle } from 'bugdrop/widget';",
           'declare const api: BugDropPublicAPI;',
+          'declare const variant: VariantConfig;',
           "const transition: FlowScreenTransition = { kind: 'slide-horizontal', durationMs: 450 };",
           'const motion: FlowScreenTransitionMotion = { enterFrom: { opacity: 0 }, exitTo: {} };',
           "const custom: FlowScreenTransition = { kind: 'custom', forward: motion, backward: motion };",
@@ -70,6 +72,10 @@ describe('published FlowConfig declarations', () => {
           })} satisfies FlowConfig;`,
           'config.presentation.screenTransition = transition;',
           'void custom;',
+          'if (window.BugDrop) {',
+          '  const classicFlow: FlowHandle = window.BugDrop.registerFlow(config);',
+          '  const classicVariant: VariantHandle = window.BugDrop.registerVariant(variant);',
+          '}',
           'const handle: FlowHandle = api.registerFlow(config);',
           'void handle.open({ context: { surface: "billing" } });',
         ].join('\n')

@@ -2,7 +2,7 @@
   "schemaVersion": 26,
   "description": "Use the public renderer for V1 text submissions and include every shipped widget adapter in the public source fingerprint. Sorted path + NUL + bytes + NUL.",
   "fileCount": 173,
-  "sha256": "96585df94c7175bf5e118377a5b2cff2e158bc8dd78a3b0e94c450155fd2f167",
+  "sha256": "d0b3c7eadab6a83e7d5907cd0c2ec89b2c61411fb98980a950cbdbe07f502f94",
   "approvedDelta": {
     "previousBaseline": "current-public-baseline.v25.json",
     "previousSha256": "b7e04c89f75ec144583f94cf9438f5ad917a459c0da8150ad63f084b8e5251b9",
@@ -19,6 +19,7 @@
       "src/widget/managed/strings.ts",
       "src/widget/managed/transport.ts",
       "src/widget/managed/ui.ts",
+      "src/widget/public-api.d.ts",
       "src/widget/ui.ts"
     ],
     "reason": "Use the public renderer for V1 text submissions and include every shipped widget adapter in the public source fingerprint."

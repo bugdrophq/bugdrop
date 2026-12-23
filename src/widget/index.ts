@@ -51,7 +51,7 @@ import { installRadixDialogCompatibility } from './radix-compat';
 import { finishLegacyModalClose } from './legacy-modal-accessibility';
 import { closeActiveVariantModal } from './variants/modal-coordinator';
 import { resolveAccentColor } from '../defaults';
-import type { BugDropPublicAPI } from './variants/public-types';
+import type { BugDropPublicAPI } from './public-api';
 import { createVariantManager, type VariantManager } from './variants/manager';
 import { runDefaultJourney } from './default-flow/runtime';
 import { normalizeDefaultDefinition } from './default-flow/definition';
@@ -127,13 +127,6 @@ interface WidgetConfig {
   locale: SupportedLocale;
   // Form of address for locales that have an informal variant (currently German)
   formality: Formality;
-}
-
-// Declare global BugDrop API
-declare global {
-  interface Window {
-    BugDrop?: BugDropPublicAPI;
-  }
 }
 
 interface FeedbackData {
@@ -400,7 +393,9 @@ bootstrapWidget();
 
 export function bootstrapWidget() {
   if (
-    'BugDrop' in window ||
+    (window.BugDrop != null &&
+      !(window.BugDrop instanceof Element) &&
+      !(window.BugDrop instanceof HTMLCollection)) ||
     document.getElementById('bugdrop-host') ||
     document.getElementById('bugdrop-managed-host')
   )
@@ -961,6 +956,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
       if (text) {
         const strings = managedStrings[text.locale];
         const modal = createModal(root, strings.feedbackFormTitle, '');
+        modal.style.zIndex = '2147483647';
         modal.querySelector('.bd-modal')!.setAttribute('data-role', 'dialog');
         const close = modal.querySelector<HTMLButtonElement>('.bd-close')!;
         close.setAttribute('aria-label', strings.closeDialog);
@@ -1074,10 +1070,10 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
   });
 
   if (text) {
-    publishManaged(shared);
+    publishManaged(window, shared);
     return;
   }
-  window.BugDrop = {
+  const classic: BugDropPublicAPI = {
     ...shared,
     // The sidecar is created only on the first registration. Legacy-only pages
     // do not allocate variant maps, IDs, DOM, listeners, observers, or storage.
@@ -1126,6 +1122,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
     },
   };
 
+  window.BugDrop = classic;
   window.dispatchEvent(new CustomEvent('bugdrop:ready'));
 }
 
@@ -1143,6 +1140,7 @@ function createTriggerButton(root: HTMLElement, config: WidgetConfig, isRestorin
   );
 
   if (config.textSubmission) {
+    trigger.style.zIndex = '2147483646';
     trigger.setAttribute('data-action', 'open');
     trigger.setAttribute('aria-label', t().triggerLabel);
   }

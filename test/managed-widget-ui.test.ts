@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bootstrapWidget } from '../src/widget/index';
+import type { ManagedWidgetHost } from '../src/widget/managed/ui';
 import * as recovery from '../src/widget/managed/recovery';
 import { createRecoveryGuard, type RecoveryGuard } from '../src/widget/managed/recovery';
 import type { Binding, Feedback, Outcome, TokenProvider } from '../src/widget/managed/protocol';
@@ -31,8 +32,9 @@ function script(attributes: Record<string, string> = {}) {
 }
 
 function boot() {
+  const host: ManagedWidgetHost = window;
   bootstrapWidget();
-  return window.BugDrop;
+  return host.BugDrop;
 }
 
 function setupUI(outcomes: Outcome[], guard?: RecoveryGuard) {

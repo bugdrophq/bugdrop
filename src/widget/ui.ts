@@ -706,6 +706,11 @@ export function injectStyles(shadow: ShadowRoot, config: WidgetConfig) {
       box-shadow: var(--bd-shadow-md);
     }
 
+    /* Keep the evaluated foreground paired with its original accent. */
+    .bd-custom-accent .bd-btn-primary:hover {
+      background: var(--bd-primary);
+    }
+
     .bd-dark .bd-btn-primary:hover {
       box-shadow: var(--bd-shadow-md), 0 0 20px rgba(34, 211, 238, 0.2);
     }
