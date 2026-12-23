@@ -1,3 +1,7 @@
+export const MAX_CONSOLE_LOG_ENTRIES = 50;
+export const MAX_CONSOLE_LOG_BODY_CHARS = 12_000;
+export const MAX_CONSOLE_LOG_MESSAGE_CHARS = 1_000;
+
 const SECRET_KEY_PATTERN = String.raw`(?:"|')?\b(?:password|passwd|pwd|token|api[_-]?key|secret|authorization|auth|cookie)\b(?:"|')?`;
 const QUOTED_SECRET_PATTERN = new RegExp(
   String.raw`(${SECRET_KEY_PATTERN}\s*[:=]\s*)(["'])(?!Bearer\b)(?:\\[\s\S]|(?!\2)[^\\])*?\2`,

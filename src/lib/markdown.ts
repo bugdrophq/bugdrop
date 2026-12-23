@@ -31,3 +31,10 @@ export function escapeMarkdownLiteral(value: string): string {
     markdownCharacters.has(character) ? `\\${character}` : character
   ).join('');
 }
+
+export function formatFencedBlock(value: string): string {
+  const matches = value.match(/`+/g);
+  const longestBacktickRun = matches ? Math.max(...matches.map(match => match.length)) : 0;
+  const fence = '`'.repeat(Math.max(3, longestBacktickRun + 1));
+  return `${fence}\n${value}\n${fence}`;
+}
