@@ -154,3 +154,52 @@ it('requires coverage for inherited options after signature refresh', () => {
   )();
   expect(memberPaths(refreshed['flows/public-types'])).not.toEqual(members['flows/public-types']);
 });
+it.each([
+  "const tag=document.querySelector<HTMLScriptElement>('script[data-repo]'); const key='dataset'; const rawTheme=tag?.[key].newFeature ?? script?.dataset.theme;",
+  "const rawTheme=Object.keys(script.dataset).includes('newFeature') ? 'dark' : script?.dataset.theme;",
+])('rejects unchecked bootstrap input %s', source => {
+  expect(mutate('index', 'const rawTheme = script?.dataset.theme;', source)).toThrow(
+    /script|dataset|computed/i
+  );
+});
+it('requires coverage for an index signature on a nested option', () => {
+  const refreshed = mutate(
+    'flows/public-types.d',
+    'content?: {',
+    'content?: { [key: `extra-${string}`]: string;'
+  )();
+  expect(memberPaths(refreshed['flows/public-types'])).not.toEqual(members['flows/public-types']);
+});
+it('rejects a proof skipped through the Vitest context', () => {
+  const file = 'test/variantSubmission.test.ts';
+  const title = 'retries once without appVersion after a stale positive capability result';
+  const start = "it('" + title + "', async () => {";
+  const text = read(file);
+  expect(text).toContain(start);
+  expect(() =>
+    assertScenario(
+      file,
+      title,
+      text.replace(start, "it('" + title + "', async ({skip}) => {skip();")
+    )
+  ).toThrow();
+});
+it('requires both policy cases to register', () => {
+  const file = 'e2e/default-flow-compatibility.spec.ts';
+  const title = 'pairs issue-link policy ${policy.query}';
+  const start = ']) {\n    test(`' + title;
+  const text = read(file);
+  expect(text).toContain(start);
+  expect(() =>
+    assertScenario(file, title, text.replace(start, '].slice(0,0)' + start.slice(1)))
+  ).toThrow();
+});
+it('allows an unrelated sibling to be skipped', () => {
+  const file = 'e2e/theme.spec.ts';
+  const text = read(file).replace(
+    'test(\'setTheme("light") removes',
+    'test.skip(\'setTheme("light") removes'
+  );
+  expect(text).not.toEqual(read(file));
+  assertScenario(file, 'setTheme("dark") adds bd-dark to the root', text);
+});

@@ -4,8 +4,17 @@ import { join } from 'node:path';
 import ts from 'typescript';
 
 const read = file => readFileSync(file, 'utf8');
-const source = (file, load = read) =>
-  ts.createSourceFile(file, load(file), ts.ScriptTarget.Latest, true);
+// Several scenarios share a spec, and mutations replace one input at a time.
+// Only reuse a parsed tree for byte-identical source at the same path.
+const parsed = new Map();
+function source(file, load = read) {
+  const text = load(file);
+  const existing = parsed.get(file);
+  if (existing?.text === text) return existing;
+  const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  parsed.set(file, tree);
+  return tree;
+}
 const printer = ts.createPrinter({ removeComments: true });
 
 // Keep full signatures, including nested option shapes, literals and optionality.
@@ -133,6 +142,20 @@ function checkAttribute(node, tree, attributes) {
   }
   if (ts.isElementAccessExpression(node)) {
     const key = node.argumentExpression;
+    if (
+      ts.findAncestor(
+        node,
+        ancestor =>
+          ts.isFunctionDeclaration(ancestor) &&
+          [
+            'bootstrapClassicWidget',
+            'bootstrapManagedWidget',
+            'widgetLocaleSetting',
+            'endpointFromScript',
+          ].includes(ancestor.name?.text)
+      )
+    )
+      throw Error('Unclassified computed script access');
     if (ts.isCallExpression(parent) && parent.expression === node)
       throw Error('Unclassified computed method');
     if (
@@ -149,6 +172,22 @@ function checkAttribute(node, tree, attributes) {
   )
     throw Error('Unclassified attribute binding');
   if (!ts.isPropertyAccessExpression(node)) return;
+  if (node.name.text === 'scripts') throw Error('Indirect script collection');
+  if (
+    ['querySelector', 'querySelectorAll', 'getElementsByTagName'].includes(node.name.text) &&
+    ts.isCallExpression(parent) &&
+    parent.arguments[0] &&
+    (/\bscript\b/i.test(parent.arguments[0].getText(tree)) ||
+      parent.typeArguments?.some(arg => arg.getText(tree) === 'HTMLScriptElement'))
+  ) {
+    assert(
+      tree.fileName === 'src/widget/index.ts' &&
+        ts.isBinaryExpression(parent.parent) &&
+        parent.parent.left.getText(tree) === 'document.currentScript' &&
+        parent.arguments[0].text === 'script[src*="bugdrop"][src*="widget"]',
+      'Unclassified script selection'
+    );
+  }
   if (
     [
       'attributes',
@@ -182,7 +221,12 @@ function checkAttribute(node, tree, attributes) {
     );
   }
   if (node.name.text === 'dataset') {
-    if (ts.isCallExpression(parent) && parent.getText(tree) === 'Object.keys(script.dataset)')
+    if (
+      tree.fileName === 'src/widget/managed/index.ts' &&
+      ts.isCallExpression(parent) &&
+      parent.parent.parent.getText(tree) ===
+        'Object.keys(script.dataset).every(key => allowedAttributes.has(key))'
+    )
       return;
     assert(
       ts.isPropertyAccessExpression(parent) && parent.expression === node,
@@ -230,6 +274,7 @@ export function memberPaths(statements) {
         ts.isExpressionWithTypeArguments(node) ||
         ts.isIndexedAccessTypeNode(node) ||
         ts.isMappedTypeNode(node) ||
+        ts.isIndexSignatureDeclaration(node) ||
         ts.isImportTypeNode(node)
       ) {
         paths.add([...path, node.getText(tree)].join('.'));
@@ -261,11 +306,41 @@ export function memberPaths(statements) {
 }
 
 export function assertScenario(file, title, text = read(file)) {
-  const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const tree = source(file, () => text);
   assert.equal(tree.parseDiagnostics.length, 0, file);
   const disabled = /\.(skip|fixme|todo|only)(?:If)?$/;
   const suites = ['describe', 'test.describe'];
+  function checkCases(loop) {
+    const values = loop.expression;
+    const expression = values.getText(tree);
+    if (expression === 'entryPoints' || expression === "['Classic', ...entryPoints] as const") {
+      const fixture = source('test/managed-widget-browser/entry-point-fixture.ts');
+      const declaration = fixture.statements
+        .filter(ts.isVariableStatement)
+        .flatMap(statement => [...statement.declarationList.declarations])
+        .find(item => item.name.getText(fixture) === 'entryPoints');
+      assert.equal(
+        declaration?.initializer?.getText(fixture),
+        "['script tag', 'packed SDK'] as const"
+      );
+      return;
+    }
+    assert(ts.isArrayLiteralExpression(values), 'Indirect proof cases');
+    const policies = values.elements.map(item => {
+      assert(ts.isObjectLiteralExpression(item));
+      const query = item.properties.find(property => property.name?.getText(tree) === 'query');
+      return query?.initializer?.text;
+    });
+    assert.deepEqual(policies, ['showIssueLink=always', 'showIssueLink=never']);
+  }
   function check(child, suite = false) {
+    if (ts.isBindingElement(child))
+      assert(
+        !['skip', 'fixme', 'todo', 'only'].includes(
+          (child.propertyName ?? child.name).getText(tree)
+        ),
+        'Indirect proof modifier'
+      );
     if (ts.isElementAccessExpression(child))
       assert(
         !['test', 'it', 'describe', 'test.describe'].includes(child.expression.getText(tree)),
@@ -278,6 +353,15 @@ export function assertScenario(file, title, text = read(file)) {
       // Sibling proofs can have their own conditions. Suite modifiers and
       // hooks, including callback forms, apply to the selected proof.
       if (suite && ['it', 'test', ...suites].includes(name)) return;
+      if (
+        suite &&
+        /^(it|test|describe|test\.describe)\.(skip|fixme|todo)$/.test(name) &&
+        child.arguments.length &&
+        (ts.isStringLiteralLike(child.arguments[0]) ||
+          ts.isTemplateExpression(child.arguments[0])) &&
+        (child.arguments.length === 1 || ts.isFunctionLike(child.arguments.at(-1)))
+      )
+        return;
     }
     ts.forEachChild(child, node => check(node, suite));
   }
@@ -291,17 +375,34 @@ export function assertScenario(file, title, text = read(file)) {
       assert(ts.isExpressionStatement(node.parent), 'Indirect scenario');
       assert.equal(node.arguments.length, 2, 'Unreviewed proof options');
       for (let owner = node.parent; owner; owner = owner.parent) {
-        if (ts.isBlock(owner) || ts.isSourceFile(owner)) check(owner, true);
+        if (ts.isBlock(owner) || ts.isSourceFile(owner)) {
+          check(owner, true);
+          for (const statement of owner.statements) {
+            if (statement.pos >= node.pos) break;
+            assert(
+              !ts.isReturnStatement(statement) &&
+                !ts.isContinueStatement(statement) &&
+                !ts.isBreakStatement(statement),
+              'Unreachable proof'
+            );
+          }
+        }
         if (ts.isFunctionLike(owner))
           assert(
             ts.isCallExpression(owner.parent) &&
               suites.includes(owner.parent.expression.getText(tree)),
             'Indirect scenario'
           );
-        assert(
-          !ts.isIfStatement(owner) && !ts.isConditionalExpression(owner),
-          'Conditional scenario'
-        );
+        if (ts.isForOfStatement(owner)) checkCases(owner);
+        else
+          assert(
+            ts.isBlock(owner) ||
+              ts.isSourceFile(owner) ||
+              ts.isExpressionStatement(owner) ||
+              ts.isCallExpression(owner) ||
+              ts.isFunctionLike(owner),
+            'Conditional scenario'
+          );
         if (ts.isCallExpression(owner))
           assert(
             suites.includes(owner.expression.getText(tree)) && owner.arguments.length === 2,
@@ -310,6 +411,8 @@ export function assertScenario(file, title, text = read(file)) {
       }
       const callback = node.arguments.at(-1);
       assert(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback));
+      if (node.expression.getText(tree) === 'it')
+        assert.equal(callback.parameters.length, 0, 'Unreviewed Vitest context');
       if (ts.isBlock(callback.body)) {
         const first = callback.body.statements[0];
         assert(
