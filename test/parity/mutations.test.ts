@@ -188,3 +188,12 @@ it.each([
   const refreshed = mutate('flows/public-types.d', before, after)();
   expect(memberPaths(refreshed['flows/public-types'])).not.toEqual(members['flows/public-types']);
 });
+it.each([
+  "allowedAttributes.add('newFeature')",
+  "allowedAttributes.delete('theme')",
+  'allowedAttributes.clear()',
+  "const alias=allowedAttributes; alias.add('newFeature')",
+])('requires a single literal managed allowlist: %s', operation => {
+  const next = 'function validApplicationId';
+  expect(mutate('managed/index', next, operation + ';\n' + next)).toThrow(/allowlist/);
+});

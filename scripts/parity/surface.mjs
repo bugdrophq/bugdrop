@@ -56,6 +56,7 @@ export function widgetSurface(load = read) {
       load
     );
   for (const mode of ['classic', 'managed']) {
+    let admissionChecks = 0;
     const accepted = new Set(),
       attributes = new Set(),
       events = new Set();
@@ -81,11 +82,32 @@ export function widgetSurface(load = read) {
           if (event.arguments[0].text.startsWith('bugdrop:')) events.add(event.arguments[0].text);
         }
         checkAttribute(node, tree, attributes);
-        if (ts.isVariableDeclaration(node) && node.name.getText(tree) === 'allowedAttributes')
-          for (const item of node.initializer.arguments[0].elements) {
-            assert(ts.isStringLiteral(item), 'Dynamic managed attribute');
-            accepted.add(item.text);
+        // A literal initializer is authoritative only while the set cannot
+        // be mutated or passed to another consumer.
+        if (mode === 'managed' && ts.isIdentifier(node) && node.text === 'allowedAttributes') {
+          const parent = node.parent;
+          if (ts.isVariableDeclaration(parent) && parent.name === node) {
+            const init = parent.initializer;
+            assert(
+              init &&
+                ts.isNewExpression(init) &&
+                init.expression.getText(tree) === 'Set' &&
+                init.arguments?.length === 1 &&
+                ts.isArrayLiteralExpression(init.arguments[0]),
+              'Dynamic managed allowlist'
+            );
+            for (const item of init.arguments[0].elements) {
+              assert(ts.isStringLiteral(item), 'Dynamic managed attribute');
+              accepted.add(item.text);
+            }
+          } else {
+            assert(
+              parent.parent.getText(tree) === 'allowedAttributes.has(key)',
+              'Unreviewed allowlist use'
+            );
+            admissionChecks++;
           }
+        }
         if (
           ts.isNewExpression(node) &&
           ['Event', 'CustomEvent'].includes(
@@ -103,6 +125,7 @@ export function widgetSurface(load = read) {
       visit(tree);
     }
     if (mode === 'managed') {
+      assert.equal(admissionChecks, 1, 'Missing or repeated allowlist check');
       // sdkVersion is admitted for loader compatibility but is never read.
       assert(!attributes.has('sdkVersion'), 'Unreviewed sdkVersion read');
       assert.deepEqual(
