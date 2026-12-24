@@ -931,6 +931,8 @@ function initWidget(config: WidgetConfig) {
   // Inject styles and create root wrapper
   const root = injectStyles(shadow, config);
   if (config.managed) {
+    // Preserve the managed text baseline even when the host zeroes its font size.
+    root.style.font = '14px/1.5 var(--bd-font)';
     root.style.setProperty('--bd-primary-text', config.managed.accent?.foreground ?? '#fff');
     if (config.managed.accent) root.classList.add('bd-custom-accent');
   }
