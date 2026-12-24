@@ -557,6 +557,7 @@ test.describe('paired default-flow screenshot compatibility oracle', () => {
             mimeType: 'application/pdf',
             buffer: Buffer.from('%PDF-1.4\npaired required evidence'),
           });
+        await expect(host(page).locator('css=.bd-upload-item')).toContainText('notes.pdf');
         await observe(page, trace, 'completed-details');
         await act(page, trace, 'continue-to-capture', '#submit-btn');
         await expect(host(page).locator('css=[data-action="skip"]')).not.toBeAttached();
