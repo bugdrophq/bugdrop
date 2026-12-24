@@ -50,6 +50,12 @@ export function createFlowFormScreen(
   for (const controller of controllers) fields.appendChild(controller.element);
 
   const read = async (validate: boolean): Promise<Record<string, unknown> | null> => {
+    const extra = controllers.filter(isExtraController);
+    // Rich uploads can wait on policy. Take the form snapshot after the read
+    // so changes to editable answers and log consent are still respected.
+    if (session) {
+      for (const field of extra) if (field.waitForFiles) await field.waitForFiles();
+    }
     const standard = controllers.filter(isStandardController);
     for (const controller of standard) controller.setError(null);
     let values = Object.fromEntries(
@@ -63,7 +69,7 @@ export function createFlowFormScreen(
         return null;
       }
     }
-    for (const controller of controllers.filter(isExtraController)) {
+    for (const controller of extra) {
       controller.setRequiredError(false);
       const readResult = await controller.read(validate);
       if (!readResult.ok) {

@@ -6,6 +6,7 @@ export interface ExtraFieldController {
   readonly id: string;
   readonly required: boolean;
   readonly element: HTMLElement;
+  waitForFiles?(): Promise<void>;
   read(validate: boolean): Promise<{ ok: true; value: unknown } | { ok: false }>;
   setRequiredError(show: boolean): void;
   focus(): void;
@@ -98,16 +99,20 @@ export function createAttachmentsController(
       });
   };
   input.addEventListener('change', onChange);
+  async function waitForFiles() {
+    while (true) {
+      const currentRead = pending;
+      await currentRead;
+      if (currentRead === pending) return;
+    }
+  }
   return {
     id: field.id,
     required: Boolean(field.required),
     element: scaffold.wrapper,
+    waitForFiles,
     async read(validate) {
-      while (true) {
-        const currentRead = pending;
-        await currentRead;
-        if (currentRead === pending) break;
-      }
+      await waitForFiles();
       return readFailed && validate ? { ok: false } : { ok: true, value: values };
     },
     setRequiredError(show) {

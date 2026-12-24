@@ -150,7 +150,8 @@ export class RichSession {
     try {
       await this.refresh();
     } catch {
-      if (version === this.logVersion) this.deny();
+      // Withdrawing log consent cancels hook installation, not policy denial.
+      this.deny();
       return;
     }
     if (version !== this.logVersion || this.attempted) return;

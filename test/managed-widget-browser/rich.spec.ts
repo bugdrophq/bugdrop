@@ -5,7 +5,7 @@ import type { RichWidgetAPI } from '../../src/widget/managed/rich-api';
 declare const BugDrop: RichWidgetAPI;
 declare let mounted: ReturnType<ReturnType<RichWidgetAPI['registerVariant']>['mount']>;
 declare const principal: AbortController;
-declare const sent: { title: string; logs: string[] };
+declare const sent: { title: string; logs: string[]; consoleConsent: boolean };
 declare const originalLog: typeof console.log;
 declare let consent: boolean;
 declare let diagnosticCount: number;
@@ -22,6 +22,7 @@ const config = {
 };
 
 async function launch(page: Page) {
+  let revision = 7;
   let waitForPost = false;
   let delay = false,
     posts = 0,
@@ -45,7 +46,7 @@ async function launch(page: Page) {
        const end=4+new DataView(bytes).getUint32(0);
        const decode=(a,b)=>JSON.parse(new TextDecoder().decode(bytes.slice(a,b)));
        const manifest=decode(4,end);
-       window.sent={title:manifest.title,logs:decode(end,end+manifest.parts[0].length).logs};
+       window.sent={title:manifest.title,consoleConsent:manifest.consent.console,logs:decode(end,end+manifest.parts[0].length).logs};
      }
      return nativeFetch(url,options);
    };
@@ -75,7 +76,7 @@ async function launch(page: Page) {
           origin,
           challenge: req.headers()['x-bugdrop-challenge'],
           format: 'rich-v1',
-          policyRevision: 7,
+          policyRevision: revision,
           expiresAt: Date.now() + 25000,
           capabilities: {
             manifestLimit: 65536,
@@ -114,6 +115,10 @@ async function launch(page: Page) {
     },
     holdPost: () => {
       waitForPost = true;
+    },
+    revoke: () => {
+      revision++;
+      waiting.resolve();
     },
     resume: () => waiting.resolve(),
     posts: () => posts,
@@ -533,4 +538,66 @@ test('another session’s consent callback is excluded from active capture', asy
   await host.locator('#submit-btn').click();
   await expect(host.getByRole('status')).toContainText(receiptId);
   expect(await page.evaluate(() => sent.logs)).toEqual(['Public message']);
+});
+
+test('unchecking logs cannot suppress a pending policy revocation', async ({ page }) => {
+  const fixture = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  const host = fixture.host;
+  await host.locator('#title').fill('Draft');
+  const logs = host.locator('#send-console-logs');
+  fixture.delay();
+  await logs.check();
+  await expect.poll(fixture.queries).toBe(2);
+  await logs.uncheck();
+  fixture.revoke();
+  await expect(host.locator('#title')).toHaveCount(0, { timeout: 2000 });
+  await expect(host.getByRole('status')).toBeVisible();
+  expect(await page.evaluate(() => originalLog === console.log)).toBe(true);
+  expect(fixture.posts()).toBe(0);
+});
+
+test('delayed flow attachments respect the latest console choice', async ({ page }) => {
+  const fixture = await launch(page);
+  await page.evaluate(() => {
+    BugDrop.registerFlow({
+      id: 'evidence',
+      configVersion: 1,
+      presentation: { kind: 'modal' },
+      forms: [
+        {
+          id: 'form',
+          title: 'Files',
+          fields: [
+            { type: 'checkbox', id: 'logs', label: 'Share logs' },
+            { type: 'attachments', id: 'files', label: 'Upload' },
+          ],
+        },
+      ],
+      screens: [{ type: 'form', form: 'form', id: 'entry' }],
+      issue: { title: 'Report' },
+      evidence: { sendConsoleLogs: 'form.logs', attachments: 'form.files' },
+    }).open();
+  });
+  const flow = page.locator('[data-bugdrop-flow="evidence"]');
+  const logs = flow.getByRole('checkbox');
+  await logs.check();
+  await page.waitForFunction(() => originalLog !== console.log);
+  await page.evaluate(() => console.log('Withdrawn'));
+  fixture.delay();
+  await flow.locator('input[type=file]').setInputFiles({
+    name: 'sample.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64'
+    ),
+  });
+  await expect.poll(fixture.queries).toBe(3);
+  await flow.locator('.bdv-submit').click();
+  await logs.uncheck();
+  fixture.resume();
+  await expect.poll(fixture.posts).toBe(1);
+  expect(await page.evaluate(() => sent.logs)).toEqual([]);
+  expect(await page.evaluate(() => sent.consoleConsent)).toBe(false);
 });
