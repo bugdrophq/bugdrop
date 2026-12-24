@@ -89,6 +89,7 @@ function openReport(
   }
   const handle = Object.freeze({ instanceId, result, close });
   if (!session.hasConsent()) {
+    closeActiveVariantModal();
     fail(session.message);
     return handle;
   }

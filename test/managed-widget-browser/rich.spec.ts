@@ -740,3 +740,67 @@ test('rejected variant options preserve an existing rich draft', async ({ page }
   await expect(answer).toHaveValue('Unsent');
   expect(fixture.posts()).toBe(0);
 });
+
+test('a denied reopen replaces the previous confirmation with one usable status', async ({
+  page,
+}) => {
+  const fixture = await launch(page);
+  const variant = await page.evaluateHandle(
+    input => BugDrop.registerVariant({ ...input, presentation: { kind: 'modal' } }),
+    config
+  );
+  const result = variant.evaluate(v => v.open().result);
+  await page.getByRole('textbox').fill('Unsent');
+  await page.locator('.bdv-submit').click();
+  expect((await result).status).toBe('submitted');
+  await expect(page.getByText('Your response was submitted.')).toBeVisible();
+  const next = await variant.evaluate(v => {
+    principal.abort();
+    return v.open().result;
+  });
+  expect(next.status).toBe('blocked');
+  await expect(page.locator('[data-bugdrop-instance]')).toHaveCount(0);
+  await fixture.host.locator('.bd-close').click();
+  await expect(fixture.host.getByRole('dialog')).toHaveCount(0);
+  expect(fixture.posts()).toBe(1);
+});
+for (const kind of ['flow', 'variant']) {
+  test('closing after dispatch keeps the recovery lock for ' + kind, async ({ page }) => {
+    const fixture = await launch(page);
+    fixture.holdPost();
+    const handle = await page.evaluateHandle(
+      ({ kind, config }) =>
+        kind === 'flow'
+          ? BugDrop.registerFlow({
+              id: 'feedback',
+              configVersion: 1,
+              presentation: { kind: 'modal' },
+              forms: [{ id: 'form', title: 'Feedback', fields: config.fields }],
+              screens: [{ type: 'form', form: 'form', id: 'entry' }],
+              issue: { title: 'Report' },
+            }).open()
+          : BugDrop.registerVariant({ ...config, presentation: { kind: 'modal' } }).open(),
+      { kind, config }
+    );
+    await page.getByRole('textbox').fill('Sent');
+    await page.locator('.bdv-submit').click();
+    await expect.poll(fixture.posts).toBe(1);
+    const outcome = await handle.evaluate(h => {
+      h.close();
+      return h.result;
+    });
+    fixture.resume();
+    expect(outcome.status).toBe('closed');
+    const next = await page.evaluate(
+      input =>
+        BugDrop.registerVariant({
+          ...input,
+          id: 'replacement',
+          presentation: { kind: 'modal' },
+        }).open().result,
+      config
+    );
+    expect(next.status).toBe('unresolved');
+    expect(fixture.posts()).toBe(1);
+  });
+}
