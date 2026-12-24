@@ -5,6 +5,19 @@ import { printable, type Report } from './report';
 import { managedStrings, type ManagedLocale } from './strings';
 
 export type RichInstall = Omit<RichOptions, 'guard'> & { locale: ManagedLocale };
+// The console is page-wide. Forward synchronous consent diagnostics only to
+// the original console, including when another form is checking its session.
+let checkingConsent = false;
+function principal(install: RichInstall) {
+  if (checkingConsent) return null;
+  checkingConsent = true;
+  try {
+    return install.session()?.signal ?? null;
+  } finally {
+    checkingConsent = false;
+  }
+}
+
 export class RichSession {
   private readonly controller = new AbortController();
   readonly signal = this.controller.signal;
@@ -19,7 +32,6 @@ export class RichSession {
   private logs: string[] = [];
   private restore: (() => void)[] = [];
   private logVersion = 0;
-  private checkingConsent = false;
   private failure: Failure = 'blocked';
   constructor(
     private readonly install: RichInstall,
@@ -32,7 +44,7 @@ export class RichSession {
         new URL('/v1/submissions', install.endpoint).href
       ),
     };
-    this.principal = install.session()?.signal ?? null;
+    this.principal = principal(install);
     this.principal?.addEventListener('abort', this.deny, { signal: this.signal });
     window.addEventListener('pagehide', this.deny, { signal: this.signal });
     document.addEventListener('visibilitychange', this.deny, { signal: this.signal });
@@ -62,20 +74,13 @@ export class RichSession {
     this.controller.abort();
   }
   private current() {
-    // Host providers may log synchronously. Forward those calls to the original
-    // console without recording diagnostics or recursively asking for consent.
-    this.checkingConsent = true;
-    try {
-      return (
-        !this.signal.aborted &&
-        !document.hidden &&
-        this.principal &&
-        !this.principal.aborted &&
-        this.principal === this.install.session()?.signal
-      );
-    } finally {
-      this.checkingConsent = false;
-    }
+    return (
+      !this.signal.aborted &&
+      !document.hidden &&
+      this.principal &&
+      !this.principal.aborted &&
+      this.principal === principal(this.install)
+    );
   }
   async start() {
     if (!this.current()) throw new Error(this.message);
@@ -157,21 +162,22 @@ export class RichSession {
       const original = console[key];
       const wrapper = (...args: unknown[]) => {
         original.apply(console, args);
-        if (version !== this.logVersion || this.checkingConsent) return;
+        if (version !== this.logVersion || checkingConsent) return;
         if (!this.current() || Date.now() >= this.expires) {
           this.deny();
           return;
         }
-        // No object serialization, stack, source URL or pre-consent history.
-        // Terminal formatting can obscure key boundaries. Suppress the entire
-        // line for unsafe controls or if the cap cuts through a redaction.
-        const raw = args.filter(arg => typeof arg === 'string').join(' ');
+        // Substitutions and terminal formatting can obscure secret boundaries.
+        // Never join arguments or serialize objects, stacks or source URLs.
+        if (!args.some(arg => typeof arg === 'string')) return;
+        const raw = args[0];
         const message =
-          printable(raw) !== raw
+          args.length !== 1 || typeof raw !== 'string' || printable(raw) !== raw
             ? '[redacted]'
             : redactConsoleLogMessage(raw)
                 .slice(0, 1000)
                 .replace(/[\uD800-\uDBFF]$/u, '');
+        // The cap can split an expanded redaction marker.
         if (message.trim())
           this.logs.push(redactConsoleLogMessage(message) === message ? message : '[redacted]');
         while (this.logs.length > 50 || this.logs.join('').length > 12000) this.logs.shift();

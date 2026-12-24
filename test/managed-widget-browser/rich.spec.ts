@@ -496,3 +496,41 @@ test('consent callback diagnostics never recurse into rich capture', async ({ pa
   await expect(host.getByRole('status')).toContainText(receiptId);
   expect(await page.evaluate(() => sent.logs)).toEqual(['Public message']);
 });
+
+test('rich capture excludes substitutions and multi-argument values', async ({ page }) => {
+  const { host } = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  await host.locator('#title').fill('Format strings');
+  await host.locator('#send-console-logs').check();
+  await page.waitForFunction(() => originalLog !== console.log);
+  await page.evaluate(() => {
+    console.warn('token=%s', 'synthetic');
+    console.info('token:', 'example');
+    console.log('Public message');
+  });
+  await host.locator('#submit-btn').click();
+  await expect(host.getByRole('status')).toContainText(receiptId);
+  expect(await page.evaluate(() => sent.logs)).toEqual([
+    '[redacted]',
+    '[redacted]',
+    'Public message',
+  ]);
+});
+
+test('another session’s consent callback is excluded from active capture', async ({ page }) => {
+  const { host } = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  await host.locator('#title').fill('Concurrent forms');
+  await host.locator('#send-console-logs').check();
+  await page.waitForFunction(() => originalLog !== console.log);
+  await page.evaluate(async input => {
+    location.hash = 'diagnostic';
+    const handle = BugDrop.registerVariant(input).mount(document.getElementById('a')!);
+    await handle.ready;
+    handle.unmount();
+    console.warn('Public message');
+  }, config);
+  await host.locator('#submit-btn').click();
+  await expect(host.getByRole('status')).toContainText(receiptId);
+  expect(await page.evaluate(() => sent.logs)).toEqual(['Public message']);
+});
