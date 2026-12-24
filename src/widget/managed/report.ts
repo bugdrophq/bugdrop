@@ -57,6 +57,18 @@ function checkText(value: string, limit: number, lines = false) {
   check(value.trim() && value.length <= limit && printable(value, lines) === value);
 }
 
+// A first pass may mask just an authorization scheme. If anything was
+// masked, keep only complete placeholders with optional field labels.
+// A stable second pass alone cannot rule out a remaining credential.
+export function redactRichLog(value: string) {
+  const text = redactConsoleLogMessage(value);
+  const marker = '[redacted]';
+  if (!text.includes(marker)) return text;
+  const labels = text.split(marker);
+  if (labels.pop()?.trim()) return marker;
+  return labels.every(label => /^(?:[a-z_-]+\s*[:=]|Bearer)?$/i.test(label.trim())) ? text : marker;
+}
+
 export function validField(value: string, limit: number, lines = false) {
   try {
     checkText(value, limit, lines);
@@ -103,7 +115,7 @@ export async function encodeReport(identity: Identity, report: Report) {
   check(logs.length <= 50 && logs.reduce((n, m) => n + m.length, 0) <= 12000);
   for (const message of logs) {
     checkText(message, 1000, true);
-    check(redactConsoleLogMessage(message) === message);
+    check(redactRichLog(message) === message);
   }
   const encoder = new TextEncoder();
   const content = encoder.encode(

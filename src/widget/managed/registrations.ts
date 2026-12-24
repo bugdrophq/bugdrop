@@ -63,7 +63,7 @@ function openReport(
   install: RichInstall,
   notify: (message: string) => void,
   id: string,
-  render: (session: RichSession, instanceId: string) => Opened<Receipt>
+  prepare: (session: RichSession, instanceId: string) => () => Opened<Receipt>
 ): OpenedReport {
   const instanceId = createRuntimeId(id);
   if (shared.isOpen())
@@ -87,18 +87,31 @@ function openReport(
     else resolve({ status: 'closed' });
   }
   const unregister = setActiveVariantModal({ close });
+  const handle = Object.freeze({ instanceId, result, close });
+  if (!session.hasConsent()) {
+    fail(session.message);
+    return handle;
+  }
+  // Snapshot host options only with consent, before asynchronous discovery.
+  let render: () => Opened<Receipt>;
+  try {
+    render = prepare(session, instanceId);
+  } catch (error) {
+    close();
+    throw error;
+  }
   void session
     .start()
     .then(() => {
       if (session.signal.aborted) return;
       unregister();
-      active = render(session, instanceId);
+      active = render();
       void active.result.then(resolve);
     })
     .catch(() => {
       if (!session.signal.aborted) fail(session.message);
     });
-  return Object.freeze({ instanceId, result, close });
+  return handle;
 }
 
 function mount(
@@ -199,21 +212,22 @@ export function createRichAPI(
       return {
         id: config.id,
         open(options) {
-          const normalized = normalizeFlowOpenOptions(definition, options);
-          if (
-            (logs && normalized.initialAnswers[logs]) ||
-            (files && normalized.initialAnswers[files] !== undefined)
-          )
-            throw new TypeError('Evidence requires explicit user choice');
-          return openReport(shared, install, notify, config.id, (session, instanceId) =>
-            openFlowModal(definition, normalized, {
-              instanceId,
-              session,
-              preflight: async () => ({ status: 'installed' }),
-              capture: captureFor(session),
-              submit: runtime => submitFlow(session, runtime),
-            })
-          );
+          return openReport(shared, install, notify, config.id, (session, instanceId) => {
+            const normalized = normalizeFlowOpenOptions(definition, session.snapshot(options));
+            if (
+              (logs && normalized.initialAnswers[logs]) ||
+              (files && normalized.initialAnswers[files] !== undefined)
+            )
+              throw new TypeError('Evidence requires explicit user choice');
+            return () =>
+              openFlowModal(definition, normalized, {
+                instanceId,
+                session,
+                preflight: async () => ({ status: 'installed' }),
+                capture: captureFor(session),
+                submit: runtime => submitFlow(session, runtime),
+              });
+          });
         },
       };
     },
@@ -222,17 +236,18 @@ export function createRichAPI(
       return {
         id: config.id,
         open(raw) {
-          const options = structuredClone(raw);
           if (config.presentation.kind !== 'modal') throw new TypeError('Expected a modal variant');
-          return openReport(shared, install, notify, config.id, (session, instanceId) =>
-            openModalVariant({
-              instanceId,
-              config,
-              options,
-              submit: variantSubmission(session, config),
-              onClose: () => session.close(),
-            })
-          );
+          return openReport(shared, install, notify, config.id, (session, instanceId) => {
+            const options = session.snapshot(raw);
+            return () =>
+              openModalVariant({
+                instanceId,
+                config,
+                options,
+                submit: variantSubmission(session, config),
+                onClose: () => session.close(),
+              });
+          });
         },
         mount: (target, options) => mount(install, config, target, options),
         async submit(answers, options) {

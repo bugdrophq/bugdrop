@@ -1,7 +1,6 @@
-import { redactConsoleLogMessage } from '../console-log-redaction';
 import { createRecoveryGuard } from './recovery';
 import { discover, deliver, type RichOptions, type Failure } from './rich-transport';
-import { printable, type Report } from './report';
+import { printable, redactRichLog, type Report } from './report';
 import { managedStrings, type ManagedLocale } from './strings';
 
 export type RichInstall = Omit<RichOptions, 'guard'> & { locale: ManagedLocale };
@@ -53,7 +52,7 @@ export class RichSession {
     return this.attempted && !this.signal.aborted;
   }
   snapshot<T>(value: T): T {
-    if (!this.current()) throw new Error(this.message);
+    if (!this.hasConsent()) throw new Error(this.message);
     return structuredClone(value);
   }
   get status() {
@@ -73,7 +72,7 @@ export class RichSession {
     this.stopLogs();
     this.controller.abort();
   }
-  private current() {
+  hasConsent() {
     return (
       !this.signal.aborted &&
       !document.hidden &&
@@ -83,7 +82,7 @@ export class RichSession {
     );
   }
   async start() {
-    if (!this.current()) throw new Error(this.message);
+    if (!this.hasConsent()) throw new Error(this.message);
     if (this.options.guard.isBlocked()) {
       this.failure = 'indeterminateWithoutSubmission';
       throw new Error(this.message);
@@ -97,7 +96,7 @@ export class RichSession {
     return this.pending;
   };
   private async check() {
-    if (!this.current() || (this.expires && Date.now() >= this.expires))
+    if (!this.hasConsent() || (this.expires && Date.now() >= this.expires))
       throw new Error(this.message);
     const policy = await discover(this.options, this.signal).catch(() => {
       this.failure = 'unavailable';
@@ -105,7 +104,7 @@ export class RichSession {
     });
     if (
       !policy ||
-      !this.current() ||
+      !this.hasConsent() ||
       (this.revision && this.revision !== policy.revision) ||
       (this.expires && Date.now() >= this.expires) ||
       Date.now() >= policy.expiresAt
@@ -128,7 +127,7 @@ export class RichSession {
   async collect() {
     try {
       await this.refresh();
-      if (this.current() && Date.now() < this.expires && !this.attempted) return true;
+      if (this.hasConsent() && Date.now() < this.expires && !this.attempted) return true;
     } catch {
       /* Close the active surface on denial. */
     }
@@ -155,7 +154,7 @@ export class RichSession {
       return;
     }
     if (version !== this.logVersion || this.attempted) return;
-    if (!this.current() || Date.now() >= this.expires) {
+    if (!this.hasConsent() || Date.now() >= this.expires) {
       this.deny();
       return;
     }
@@ -164,7 +163,7 @@ export class RichSession {
       const wrapper = (...args: unknown[]) => {
         original.apply(console, args);
         if (version !== this.logVersion || checkingConsent) return;
-        if (!this.current() || Date.now() >= this.expires) {
+        if (!this.hasConsent() || Date.now() >= this.expires) {
           this.deny();
           return;
         }
@@ -175,12 +174,12 @@ export class RichSession {
         const message =
           args.length !== 1 || typeof raw !== 'string' || printable(raw) !== raw
             ? '[redacted]'
-            : redactConsoleLogMessage(raw)
+            : redactRichLog(raw)
                 .slice(0, 1000)
                 .replace(/[\uD800-\uDBFF]$/u, '');
         // The cap can split an expanded redaction marker.
         if (message.trim())
-          this.logs.push(redactConsoleLogMessage(message) === message ? message : '[redacted]');
+          this.logs.push(redactRichLog(message) === message ? message : '[redacted]');
         while (this.logs.length > 50 || this.logs.join('').length > 12000) this.logs.shift();
       };
       console[key] = wrapper;

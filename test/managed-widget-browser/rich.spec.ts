@@ -601,3 +601,61 @@ test('delayed flow attachments respect the latest console choice', async ({ page
   expect(await page.evaluate(() => sent.logs)).toEqual([]);
   expect(await page.evaluate(() => sent.consoleConsent)).toBe(false);
 });
+
+test('rich capture never forwards a partially redacted authorization line', async ({ page }) => {
+  const { host } = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  await host.locator('#title').fill('Auth header');
+  await host.locator('#send-console-logs').check();
+  await page.waitForFunction(() => originalLog !== console.log);
+  await page.evaluate(() => {
+    console.warn('Authorization: Basic synthetic');
+    console.warn('Authorization: [redacted] synthetic');
+    console.warn('token=sample extra words');
+    console.warn('Public message');
+  });
+  await host.locator('#submit-btn').click();
+  await expect(host.getByRole('status')).toContainText(receiptId);
+  expect(await page.evaluate(() => sent.logs)).toEqual([
+    '[redacted]',
+    '[redacted]',
+    '[redacted]',
+    'Public message',
+  ]);
+});
+
+test('denied modal attempts never read host answers', async ({ page }) => {
+  const fixture = await launch(page);
+  const observed = await page.evaluate(async input => {
+    const variant = BugDrop.registerVariant({ ...input, presentation: { kind: 'modal' } });
+    const flow = BugDrop.registerFlow({
+      id: 'answers',
+      configVersion: 1,
+      presentation: { kind: 'modal' },
+      forms: [
+        {
+          id: 'form',
+          title: 'Feedback',
+          fields: [{ id: 'detail', type: 'shortText', label: 'Details' }],
+        },
+      ],
+      screens: [{ type: 'form', id: 'entry', form: 'form' }],
+      issue: { title: 'Report' },
+    });
+    consent = false;
+    let reads = 0;
+    const options = {
+      get initialAnswers() {
+        reads++;
+        return {};
+      },
+    };
+    const first = await variant.open(options).result;
+    BugDrop.close();
+    const second = await flow.open(options).result;
+    return { reads, first: first.status, second: second.status };
+  }, config);
+  expect(observed).toEqual({ reads: 0, first: 'blocked', second: 'blocked' });
+  expect(fixture.queries()).toBe(0);
+  expect(fixture.posts()).toBe(0);
+});
