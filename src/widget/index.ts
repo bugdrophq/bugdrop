@@ -1773,7 +1773,7 @@ function showFeedbackFormWithScreenshotOption(
     }
     const submitButton = form.querySelector<HTMLButtonElement>('#submit-btn')!;
     function setReading(busy: boolean) {
-      if (!config.session) return;
+      if (!modal.isConnected) return;
       uploadButton.disabled = uploadInput.disabled = submitButton.disabled = busy;
     }
     if (config.session)
@@ -1807,7 +1807,7 @@ function showFeedbackFormWithScreenshotOption(
     form.addEventListener('submit', e => {
       e.preventDefault();
 
-      if (config.session && (!form.isConnected || submitButton.disabled || !uploadError.hidden))
+      if (!form.isConnected || submitButton.disabled || (config.session && !uploadError.hidden))
         return;
       // Validate required fields
       if (!titleInput.value.trim()) {
@@ -1884,7 +1884,7 @@ function showFeedbackFormWithScreenshotOption(
 
     uploadButton.addEventListener('click', () => uploadInput.click());
     uploadInput.addEventListener('change', async () => {
-      if (config.session && (uploadInput.disabled || !modal.isConnected)) return;
+      if (uploadInput.disabled || !modal.isConnected) return;
       const files = Array.from(uploadInput.files ?? []);
       uploadInput.value = '';
       uploadError.textContent = '';
@@ -1913,10 +1913,11 @@ function showFeedbackFormWithScreenshotOption(
         const nextAttachments = await Promise.all(
           files.map(file => fileToAttachment(file, config.session?.signal))
         );
+        if (!modal.isConnected) return;
         attachments = [...attachments, ...nextAttachments];
         rerenderUploads();
       } catch {
-        showError(t().uploadReadError);
+        if (modal.isConnected) showError(t().uploadReadError);
       } finally {
         setReading(false);
       }

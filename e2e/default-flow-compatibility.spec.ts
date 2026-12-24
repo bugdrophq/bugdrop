@@ -160,6 +160,30 @@ async function fillBaseForm(page: Page, title: string, description = `${title} d
   await widget.locator('css=#description').fill(description);
 }
 
+const delayedPdf = {
+  name: 'delayed.pdf',
+  mimeType: 'application/pdf',
+  buffer: Buffer.from('%PDF-1.4\ndelayed evidence'),
+};
+
+async function holdPdfRead(page: Page) {
+  const release = await page.evaluateHandle(() => {
+    const read = FileReader.prototype.readAsDataURL;
+    let resume: () => Promise<void>;
+    FileReader.prototype.readAsDataURL = function (file) {
+      FileReader.prototype.readAsDataURL = read;
+      resume = () =>
+        new Promise<void>(resolve => {
+          this.addEventListener('loadend', () => resolve(), { once: true });
+          read.call(this, file);
+        });
+    };
+    return () => resume();
+  });
+  await host(page).locator('css=#attachment-upload').setInputFiles(delayedPdf);
+  return () => release.evaluate(resume => resume());
+}
+
 function successfulCaptureHook() {
   return `window.__bugdropMockToPng = function() {
     window.__captureCount = (window.__captureCount || 0) + 1;
@@ -606,6 +630,67 @@ test.describe('paired default-flow screenshot compatibility oracle', () => {
       },
     });
     expect(payload.metadata.fullElementSelector).toContain('h1');
+  });
+
+  test('keeps details open until the selected PDF is ready and submits it once', async ({
+    browser,
+  }) => {
+    await expectPairedJourney(browser, async (page, trace, requests) => {
+      await page.goto('/test/');
+      await waitForWidget(page);
+      await openFromPublicApi(page, trace);
+      const widget = host(page);
+      await fillBaseForm(page, 'Pending attachment');
+      await widget.locator('css=#include-screenshot').uncheck();
+      const release = await holdPdfRead(page);
+      const submit = widget.locator('css=#submit-btn');
+      await expect(submit).toBeDisabled();
+      await expect(widget.locator('css=[data-action="choose-uploads"]')).toBeDisabled();
+      await expect(widget.locator('css=#attachment-upload')).toBeDisabled();
+      await widget.locator('css=#title').press('Enter');
+      await widget
+        .locator('css=#feedback-form')
+        .evaluate((form: HTMLFormElement) => form.requestSubmit());
+      await expect(submit).toBeVisible();
+      expect(requests).toHaveLength(0);
+      await observe(page, trace, 'pending-read');
+
+      await release();
+      await expect(widget.locator('css=.bd-upload-item')).toContainText(delayedPdf.name);
+      await expect(submit).toBeEnabled();
+      await widget.locator('css=#title').press('Enter');
+      await expect(widget.locator('css=.bd-success-icon')).toBeVisible();
+      await observe(page, trace, 'success');
+      expect(requests).toHaveLength(1);
+      expect(requests[0].attachments).toEqual([
+        {
+          name: delayedPdf.name,
+          type: delayedPdf.mimeType,
+          size: delayedPdf.buffer.length,
+          dataUrl: 'data:application/pdf;base64,' + delayedPdf.buffer.toString('base64'),
+        },
+      ]);
+    });
+  });
+
+  test('discarding details during a read keeps the next form empty', async ({ browser }) => {
+    await expectPairedJourney(browser, async (page, trace, requests) => {
+      await page.goto('/test/');
+      await waitForWidget(page);
+      await openFromPublicApi(page, trace);
+      const widget = host(page);
+      for (const selector of ['[data-action="cancel"]', '.bd-close']) {
+        const release = await holdPdfRead(page);
+        await act(page, trace, 'dismiss-pending', selector);
+        await expect(widget.locator('css=#feedback-form')).not.toBeAttached();
+        await openFromPublicApi(page, trace);
+        await release();
+        await expect(widget.locator('css=.bd-upload-item')).toHaveCount(0);
+        await expect(widget.locator('css=#attachment-error')).toBeHidden();
+        await expect(widget.locator('css=#submit-btn')).toBeEnabled();
+        expect(requests).toHaveLength(0);
+      }
+    });
   });
 
   for (const mode of ['auto', 'manual'] as const) {
