@@ -2,7 +2,7 @@
   "schemaVersion": 26,
   "description": "Share the public renderer with V1 and explicitly negotiated rich submissions and include every shipped widget adapter in the public source fingerprint. Sorted path + NUL + bytes + NUL.",
   "fileCount": 179,
-  "sha256": "3f7f55e5af787db0951603665a7ea774acb84a1ffdcaaa909e897f1982979f66",
+  "sha256": "183a857dbbcd16e66d91d6a616b28626f2e53db3dfb696b7cf9dbcd0722c0971",
   "approvedDelta": {
     "previousBaseline": "current-public-baseline.v25.json",
     "previousSha256": "b7e04c89f75ec144583f94cf9438f5ad917a459c0da8150ad63f084b8e5251b9",

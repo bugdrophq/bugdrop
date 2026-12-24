@@ -399,13 +399,19 @@ function parseCategoryLabels(rawValue: string | undefined): CategoryLabelConfig 
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
+// A second classic script may replace a detached classic host. Never take
+// ownership of a live instance, a different loader or an unrelated global.
+const classicRoot = Symbol.for('bugdrop.classic.root');
 bootstrapWidget();
 
 export function bootstrapWidget() {
+  const prior: unknown =
+    window.BugDrop && Object.getOwnPropertyDescriptor(window.BugDrop, classicRoot)?.value;
   if (
     (window.BugDrop != null &&
       !(window.BugDrop instanceof Element) &&
-      !(window.BugDrop instanceof HTMLCollection)) ||
+      !(window.BugDrop instanceof HTMLCollection) &&
+      !(prior instanceof HTMLElement && !prior.isConnected)) ||
     document.getElementById('bugdrop-host') ||
     document.getElementById('bugdrop-managed-host')
   )
@@ -1150,6 +1156,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
     },
   };
 
+  Object.defineProperty(classic, classicRoot, { value: root });
   window.BugDrop = classic;
   window.dispatchEvent(new CustomEvent('bugdrop:ready'));
 }
@@ -1890,7 +1897,8 @@ function showFeedbackFormWithScreenshotOption(
       }
 
       for (const file of files) {
-        const validationError = validateUploadFile(file);
+        const validationError =
+          config.session && file.size === 0 ? t().uploadReadError : validateUploadFile(file);
         if (validationError) {
           showError(validationError);
           return;

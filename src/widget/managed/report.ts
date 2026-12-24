@@ -45,16 +45,16 @@ function check(condition: unknown): asserts condition {
   if (!condition) throw new Error('Invalid report');
 }
 
-function checkText(value: string, limit: number, lines = false) {
-  check(
-    value.trim() &&
-      value.length <= limit &&
-      !/[\uD800-\uDFFF\u202a-\u202e\u2066-\u2069]/u.test(value)
+// Project host console text and compiled display strings onto the wire alphabet.
+// The encoder still rejects noncanonical values presented to it directly.
+export function printable(value: string, lines = true) {
+  return value.replace(/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/gu, c =>
+    /[\t\n\r]/.test(c) ? (lines ? c : ' ') : ''
   );
-  for (const c of value) {
-    const code = c.charCodeAt(0);
-    check((code >= 32 && (code < 127 || code >= 160)) || (lines && [9, 10, 13].includes(code)));
-  }
+}
+
+function checkText(value: string, limit: number, lines = false) {
+  check(value.trim() && value.length <= limit && printable(value, lines) === value);
 }
 
 export function validField(value: string, limit: number, lines = false) {

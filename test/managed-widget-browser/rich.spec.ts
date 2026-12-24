@@ -334,3 +334,68 @@ test('rich inline reset preserves the active POST', async ({ page }) => {
   await expect(page.getByText('Your response was submitted.')).toBeVisible();
   expect(fixture.posts()).toBe(1);
 });
+
+test('rich variant interpolation respects the title boundary', async ({ page }) => {
+  await launch(page);
+  const result = await page.evaluate(
+    input => BugDrop.registerVariant(input).submit({ answer: 'a'.repeat(246) + '🐞' }),
+    config
+  );
+  expect(result).toEqual({ status: 'delivered', receiptId });
+  expect(await page.evaluate(() => sent.title)).toBe('Feedback ' + 'a'.repeat(246));
+});
+test('rich flow renders a multiline answer as a single-line title', async ({ page }) => {
+  const { posts } = await launch(page);
+  await page.evaluate(() => {
+    BugDrop.registerFlow({
+      id: 'feedback',
+      configVersion: 1,
+      presentation: { kind: 'modal' },
+      forms: [
+        {
+          id: 'form',
+          title: 'Feedback',
+          fields: [{ type: 'longText', id: 'note', label: 'Note', required: true }],
+        },
+      ],
+      screens: [{ type: 'form', form: 'form', id: 'entry' }],
+      issue: {
+        title: 'Feedback {{form.note}}',
+        sections: [{ heading: 'Note', answer: 'form.note' }],
+      },
+    }).open();
+  });
+  const flow = page.locator('[data-bugdrop-flow="feedback"]');
+  await flow.getByRole('textbox').fill('First\nSecond');
+  await flow.locator('.bdv-submit').click();
+  await expect.poll(posts, { timeout: 2000 }).toBe(1);
+  expect(await page.evaluate(() => sent.title)).toBe('Feedback First Second');
+});
+test('rich logs keep control characters out of the report and redact secrets', async ({ page }) => {
+  const { host, posts } = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  await host.locator('#title').fill('Colors');
+  await host.locator('#send-console-logs').check();
+  await page.waitForFunction(() => originalLog !== console.log);
+  await page.evaluate(() => console.warn('\u001b[33mwarning\u001b[0m token=example'));
+  await host.locator('#submit-btn').click();
+  await expect.poll(posts, { timeout: 2000 }).toBe(1);
+  const logs = await page.evaluate(() => sent.logs);
+  expect(logs[0]).toContain('warning');
+  expect(logs[0]).toContain('[redacted]');
+  expect(logs[0]).not.toContain('\u001b');
+  expect(logs[0]).not.toContain('example');
+});
+test('empty rich attachments leave the draft editable', async ({ page }) => {
+  const { host, posts } = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  await host.locator('#title').fill('A report');
+  await host
+    .locator('#attachment-upload')
+    .setInputFiles({ name: 'empty.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(0) });
+  await expect(host.locator('#attachment-error')).toBeVisible({ timeout: 2000 });
+  await host.locator('#attachment-error button').click();
+  await host.locator('#submit-btn').click();
+  await expect(host.getByRole('dialog')).toContainText(receiptId);
+  expect(posts()).toBe(1);
+});

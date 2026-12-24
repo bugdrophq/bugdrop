@@ -1,7 +1,7 @@
 import { redactConsoleLogMessage } from '../console-log-redaction';
 import { createRecoveryGuard } from './recovery';
 import { discover, deliver, type RichOptions, type Failure } from './rich-transport';
-import type { Report } from './report';
+import { printable, type Report } from './report';
 import { managedStrings, type ManagedLocale } from './strings';
 
 export type RichInstall = Omit<RichOptions, 'guard'> & { locale: ManagedLocale };
@@ -156,7 +156,7 @@ export class RichSession {
         }
         // No object serialization, stack, source URL or pre-consent history.
         const message = redactConsoleLogMessage(
-          args.filter(arg => typeof arg === 'string').join(' ')
+          printable(args.filter(arg => typeof arg === 'string').join(' '))
         )
           .slice(0, 1000)
           .replace(/[\uD800-\uDBFF]$/u, '');
@@ -178,15 +178,19 @@ export class RichSession {
     const strings = managedStrings[this.install.locale];
     // Title-only configurations are valid. Never fill in omitted answers from
     // unmapped fields, even when all optional sections have been omitted.
+    const title = printable(report.title, false).trim() || strings.titleLabel;
     const sections = report.sections.length
-      ? report.sections.map(({ label, text }) => ({
-          label,
-          text: text.trim() ? text : strings.missingText,
-        }))
-      : [{ label: strings.titleLabel, text: report.title }];
+      ? report.sections.map(({ label, text }) => {
+          const value = printable(text);
+          return {
+            label: printable(label, false).trim() || strings.missingText,
+            text: value.trim() ? value : strings.missingText,
+          };
+        })
+      : [{ label: strings.titleLabel, text: title }];
     const outcome = await deliver(
       this.options,
-      { ...report, sections, logs },
+      { ...report, title, sections, logs },
       this.signal,
       this.refresh,
       () => {

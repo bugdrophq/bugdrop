@@ -189,6 +189,8 @@ async function readFiles(
 ): Promise<FlowAttachment[]> {
   if (files.length > (field.maxFiles ?? 5))
     throw new TypeError(`Select at most ${field.maxFiles ?? 5} attachments.`);
+  if (session && files.some(file => !file.size))
+    throw new TypeError('Select a non-empty attachment.');
   if (session && !(await session.collect())) throw new Error(session.message);
   return Promise.all(
     files.map(file =>
