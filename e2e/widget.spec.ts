@@ -3699,23 +3699,37 @@ test.describe('Feedback Categories', () => {
       'actions',
     ]);
 
-    const formFields = [
-      host.locator('css=.bd-category-selector'),
-      host.locator('css=#title'),
-      host.locator('css=#description'),
-      host.locator('css=#name'),
-      host.locator('css=#email'),
-      host.locator('css=#include-screenshot'),
-    ];
-    const boxes = await Promise.all(formFields.map(locator => locator.boundingBox()));
+    // The mobile dialog slides up. Measure every field in the same animation frame.
+    const boxes = await host.locator('css=#feedback-form').evaluate(form =>
+      [
+        '.bd-category-selector',
+        '#title',
+        '#description',
+        '#name',
+        '#email',
+        '#include-screenshot',
+      ].map(selector => {
+        const field = form.querySelector(selector);
+        if (!field) throw new Error(`Missing feedback field ${selector}`);
+        const { top, bottom, width, height } = field.getBoundingClientRect();
+        return {
+          selector,
+          top,
+          bottom,
+          width,
+          height,
+          visibility: getComputedStyle(field).visibility,
+        };
+      })
+    );
 
-    expect(boxes.every(Boolean)).toBe(true);
-    for (let i = 1; i < boxes.length; i += 1) {
-      expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y);
+    for (const [i, box] of boxes.entries()) {
+      expect(box.visibility, box.selector).toBe('visible');
+      expect(box.width, box.selector).toBeGreaterThan(0);
+      expect(box.height, box.selector).toBeGreaterThan(0);
+      if (i > 0) expect(box.top, box.selector).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom);
     }
-
-    const categoryBox = await host.locator('css=.bd-category-selector').boundingBox();
-    expect(categoryBox?.height).toBeLessThan(60);
+    expect(boxes[0]!.height).toBeLessThan(60);
   });
 
   test('bug category is selected by default', async ({ page }) => {
