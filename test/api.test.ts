@@ -2046,6 +2046,10 @@ describe('API Routes', () => {
         consoleLogs: [
           {
             level: 'error',
+            message: 'authorization,Basic syntheticTail',
+          },
+          {
+            level: 'error',
             message: 'Authorization: [redacted] syntheticTail',
             sourceUrl: 'https://example.test/a.js?Authorization%3DBasic%20syntheticTail',
             lineNumber: 8,

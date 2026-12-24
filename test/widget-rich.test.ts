@@ -36,6 +36,10 @@ it('binds the exact rich manifest, content and ordered binary parts', async () =
 it.each([
   { title: 'x\u202ey' },
   { logs: ['token=synthetic'] },
+  {
+    logs: [JSON.stringify({ headers: 'Accept: text/plain\r\nAuthorization: Basic syntheticTail' })],
+  },
+  { logs: ['authorization,Basic syntheticTail'] },
   { logs: ['Authorization: [redacted] synthetic'] },
   { logs: ['https://example.test/?Authorization%3DBasic%20syntheticTail'] },
   { logs: ['["Authorization","Basic syntheticTail"]'] },

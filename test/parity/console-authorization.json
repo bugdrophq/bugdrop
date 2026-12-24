@@ -98,5 +98,25 @@
   {
     "input": "[\"Proxy-Authorization\", \"Basic syntheticTail\"]",
     "expected": "[redacted]"
+  },
+  {
+    "input": "{\"headers\": \"Accept: text/plain\\r\\nAuthorization: Basic syntheticTail\"}",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "Authorization\\t: [redacted] syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "{\"\\u0041uthorization\":\"Basic syntheticTail\"}",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "https://example.test/log?payload=%5CnAuthorization%3A%20Basic%20syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "authorization,Basic syntheticTail",
+    "expected": "[redacted]"
   }
 ]

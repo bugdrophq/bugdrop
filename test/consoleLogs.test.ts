@@ -151,6 +151,10 @@ it('masks header values before capping messages and preserves source coordinates
 
 it('protects header names and schemes passed as separate console substitutions', async () => {
   const capture = await loadCapture();
+  console.info({ headers: 'Accept: text/plain\r\nAuthorization: Basic syntheticTail' });
   console.info('%s: %s', 'Authorization', 'Basic syntheticTail');
-  expect(capture.getConsoleLogSnapshot()[0].message).toBe('[redacted]');
+  expect(capture.getConsoleLogSnapshot().map(entry => entry.message)).toEqual([
+    '[redacted]',
+    '[redacted]',
+  ]);
 });

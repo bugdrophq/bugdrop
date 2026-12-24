@@ -4,13 +4,17 @@ function headerView(value: string): string {
   for (let i = 0; i < 2 && value.includes('%'); i++) {
     value = value.replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
   }
-  return value;
+  // Serialized diagnostics can contain escaped line breaks between headers
+  // or Unicode escapes within the field name. Only inspect their decoded form.
+  return value
+    .replace(/\\u([\da-f]{4})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\[rnt]/g, ' ');
 }
 
 // Include header pairs and console substitutions that separate the field
 // name from the scheme. Ordinary prose mentioning authorization stays intact.
 const header =
-  /\bauthorization(?:\]?[\s+]*[:=]|\\?["'][\s+]*[:,=]|\s+(?:(?:basic|bearer|digest)\s+|\[redacted\]))/i;
+  /\bauthorization(?:\]?[\s+]*[:=]|\\?["'][\s+]*[:,=]|,(?=\S)|\s+(?:(?:basic|bearer|digest)\s+|\[redacted\]))/i;
 
 // Run before general redaction and truncation. Mask the entire entry when the
 // value boundary is ambiguous, including old "Authorization: [redacted] tail"
