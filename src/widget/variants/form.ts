@@ -234,7 +234,9 @@ function showConfirmation(
 ) {
   link.hidden = !('issueUrl' in result && result.isPublic);
   if ('issueUrl' in result && result.isPublic) link.href = result.issueUrl;
-  form.hidden = true;
+  // Rich reset mounts a fresh form. Keep no submitted fields in the page.
+  if ('receiptId' in result) form.remove();
+  else form.hidden = true;
   success.hidden = false;
   success.focus();
 }

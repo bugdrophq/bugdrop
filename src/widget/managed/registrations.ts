@@ -109,7 +109,6 @@ function mount(
 ) {
   if (config.presentation.kind !== 'inline' || !(target instanceof HTMLElement))
     throw new TypeError('Expected an inline variant target');
-  const initial = structuredClone(options);
   const instanceId = createRuntimeId(config.id);
   let disposed = false;
   let active: MountedVariant | undefined;
@@ -122,7 +121,7 @@ function mount(
     active = undefined;
     status.remove();
   }
-  async function start() {
+  async function start(prefill?: VariantOpenOptions) {
     const current = new RichSession(install, message => {
       clear();
       status.textContent = message;
@@ -130,6 +129,7 @@ function mount(
     });
     session = current;
     try {
+      const initial = current.snapshot(prefill);
       await current.start();
       current.signal.throwIfAborted();
       active = mountInlineVariant({
@@ -144,7 +144,8 @@ function mount(
       throw new Error(current.message);
     }
   }
-  let ready = start();
+  // Prefills belong only to the initial session. Reset may admit another user.
+  let ready = start(options);
   return Object.freeze({
     instanceId,
     get ready() {

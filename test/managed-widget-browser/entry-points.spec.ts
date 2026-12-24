@@ -69,6 +69,9 @@ for (const entryPoint of entryPoints) {
       await host.locator('input[name="title"]').fill('Slow authorization');
       await host.locator('textarea[name="description"]').fill('Confirm the first delivery.');
       await host.locator('[data-action="submit"]').click();
+      await expect(host.locator('[data-role="status"]')).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(host.locator('.bd-close')).toBeFocused();
       await expect(host.locator('[data-role="receipt"]')).toContainText(receiptId, {
         timeout: 20000,
       });

@@ -399,3 +399,66 @@ test('empty rich attachments leave the draft editable', async ({ page }) => {
   await expect(host.getByRole('dialog')).toContainText(receiptId);
   expect(posts()).toBe(1);
 });
+
+test('rich log bounds never leave a partial redaction or block the report', async ({ page }) => {
+  const { host, posts } = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  await host.locator('#title').fill('Long warning');
+  await host.locator('#send-console-logs').check();
+  await page.waitForFunction(() => originalLog !== console.log);
+  await page.evaluate(() => console.warn('a '.repeat(495) + 'token=abc'));
+  await host.locator('#submit-btn').click();
+  await expect.poll(posts, { timeout: 2000 }).toBe(1);
+  expect(await page.evaluate(() => sent.logs)).toEqual(['[redacted]']);
+});
+
+test('rich log control separators cannot defeat redaction', async ({ page }) => {
+  const { host, posts } = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  await host.locator('#title').fill('Long warning');
+  await host.locator('#send-console-logs').check();
+  await page.waitForFunction(() => originalLog !== console.log);
+  await page.evaluate(() => console.warn('login' + String.fromCharCode(12) + 'token=abc123'));
+  await host.locator('#submit-btn').click();
+  await expect.poll(posts, { timeout: 2000 }).toBe(1);
+  expect((await page.evaluate(() => sent.logs))[0]).not.toContain('abc123');
+});
+
+test('inline reset never reuses a previous principal’s answers or context', async ({ page }) => {
+  await launch(page);
+  await page.evaluate(async input => {
+    mounted = BugDrop.registerVariant({
+      ...input,
+      issue: { title: 'Report {{answer}} {{context.owner}}' },
+    }).mount(document.getElementById('a')!, {
+      initialAnswers: { answer: 'Private' },
+      context: { owner: 'First' },
+    });
+    await mounted.ready;
+  }, config);
+  await expect(page.locator('#a input')).toHaveValue('Private');
+  await page.evaluate(async () => {
+    principal.abort();
+    Object.assign(window, { principal: new AbortController() });
+    mounted.reset();
+    await mounted.ready;
+  });
+  await expect(page.locator('#a input')).toHaveValue('', { timeout: 1000 });
+  await page.locator('#a input').fill('Second');
+  await page.locator('#a .bdv-submit').click();
+  await expect(page.getByText('Your response was submitted.')).toBeVisible();
+  expect(await page.evaluate(() => sent.title)).toBe('Report Second');
+});
+
+test('inline confirmation removes submitted fields before account changes', async ({ page }) => {
+  await launch(page);
+  await page.evaluate(async input => {
+    mounted = BugDrop.registerVariant(input).mount(document.getElementById('a')!);
+    await mounted.ready;
+  }, config);
+  await page.locator('#a input').fill('Private');
+  await page.locator('#a .bdv-submit').click();
+  await expect(page.getByText('Your response was submitted.')).toBeVisible();
+  await page.evaluate(() => principal.abort());
+  await expect(page.locator('#a input')).toHaveCount(0, { timeout: 1000 });
+});

@@ -148,7 +148,11 @@ function handleKeydown(state: ModalState, event: KeyboardEvent): void {
   const first = focusable[0];
   const last = focusable.at(-1)!;
   const active = deepActiveElement();
-  if (event.shiftKey && (active === first || !dialog?.contains(active))) {
+  // A pending receipt can focus its status after the only tabbable control.
+  if (first === last) {
+    event.preventDefault();
+    first.focus();
+  } else if (event.shiftKey && (active === first || !dialog?.contains(active))) {
     event.preventDefault();
     last.focus();
   } else if (!event.shiftKey && (active === last || !dialog?.contains(active))) {

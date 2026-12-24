@@ -155,12 +155,14 @@ export class RichSession {
           return;
         }
         // No object serialization, stack, source URL or pre-consent history.
-        const message = redactConsoleLogMessage(
-          printable(args.filter(arg => typeof arg === 'string').join(' '))
-        )
+        // Redact before removing controls that can separate a key from other
+        // words. If the cap cuts through a redaction, suppress the entire line.
+        const raw = args.filter(arg => typeof arg === 'string').join(' ');
+        const message = printable(redactConsoleLogMessage(raw))
           .slice(0, 1000)
           .replace(/[\uD800-\uDBFF]$/u, '');
-        if (message.trim()) this.logs.push(message);
+        if (message.trim())
+          this.logs.push(redactConsoleLogMessage(message) === message ? message : '[redacted]');
         while (this.logs.length > 50 || this.logs.join('').length > 12000) this.logs.shift();
       };
       console[key] = wrapper;

@@ -137,8 +137,9 @@ enabled. Automatic and native screen sharing, identity mapping, prefilled
 evidence, client-selected IDs and Issue links are unavailable in this profile.
 
 Use the scoped types in `src/widget/managed/rich-api.ts` for this handshake.
-A mounted inline form exposes a new `ready` promise after reset. Await it before
-interaction. A rich result is an opaque receipt or a generic failure. An
+Inline reset is ignored while submitting or after unmount. Otherwise it starts
+a fresh session without the original answers or context. Await the new `ready`
+promise before interaction. A rich result is an opaque receipt or a generic failure. An
 unresolved send blocks replacement submissions, including across reloads.
 There is no automatic retry, protocol fallback or hosted enablement.
 
