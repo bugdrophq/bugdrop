@@ -36,6 +36,13 @@ export class RichSession {
     window.addEventListener('pagehide', this.deny, { signal: this.signal });
     document.addEventListener('visibilitychange', this.deny, { signal: this.signal });
   }
+  get submitting() {
+    return this.attempted && !this.signal.aborted;
+  }
+  snapshot<T>(value: T): T {
+    if (!this.current()) throw new Error(this.message);
+    return structuredClone(value);
+  }
   get status() {
     return this.failure === 'indeterminateWithoutSubmission' ? 'unresolved' : this.failure;
   }
@@ -150,7 +157,9 @@ export class RichSession {
         // No object serialization, stack, source URL or pre-consent history.
         const message = redactConsoleLogMessage(
           args.filter(arg => typeof arg === 'string').join(' ')
-        ).slice(0, 1000);
+        )
+          .slice(0, 1000)
+          .replace(/[\uD800-\uDBFF]$/u, '');
         if (message.trim()) this.logs.push(message);
         while (this.logs.length > 50 || this.logs.join('').length > 12000) this.logs.shift();
       };

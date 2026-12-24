@@ -57,6 +57,15 @@ function checkText(value: string, limit: number, lines = false) {
   }
 }
 
+export function validField(value: string, limit: number, lines = false) {
+  try {
+    checkText(value, limit, lines);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function media(url: string, type: string) {
   const prefix = 'data:' + type + ';base64,';
   check(

@@ -3,7 +3,10 @@ import { test, expect, type Page } from '@playwright/test';
 import type { RichWidgetAPI } from '../../src/widget/managed/rich-api';
 
 declare const BugDrop: RichWidgetAPI;
+declare let mounted: ReturnType<ReturnType<RichWidgetAPI['registerVariant']>['mount']>;
 declare const principal: AbortController;
+declare const sent: { title: string; logs: string[] };
+declare const originalLog: typeof console.log;
 declare let consent: boolean;
 const origin = 'https://bugdrop.localhost';
 const app = '40000000-0000-4000-8000-000000000001';
@@ -18,6 +21,7 @@ const config = {
 };
 
 async function launch(page: Page) {
+  let waitForPost = false;
   let delay = false,
     posts = 0,
     queries = 0;
@@ -32,6 +36,18 @@ async function launch(page: Page) {
         body: `<!doctype html><body><div id="a"></div><div id="b"></div>
    <script>
    window.consent = true;
+   window.originalLog = console.log;
+   const nativeFetch=window.fetch.bind(window);
+   window.fetch=async (url,options)=>{
+     if(options?.body instanceof Blob){
+       const bytes=await options.body.arrayBuffer();
+       const end=4+new DataView(bytes).getUint32(0);
+       const decode=(a,b)=>JSON.parse(new TextDecoder().decode(bytes.slice(a,b)));
+       const manifest=decode(4,end);
+       window.sent={title:manifest.title,logs:decode(end,end+manifest.parts[0].length).logs};
+     }
+     return nativeFetch(url,options);
+   };
    window.principal = new AbortController();
    window.sessionCheck = () => ({reportConsent:window.consent,signal:window.principal.signal});
    window.token = () => location.hash==='#wait'?new Promise(()=>{}):'synthetic';
@@ -79,6 +95,7 @@ async function launch(page: Page) {
     }
     if (url.pathname === endpoint && req.method() === 'POST') {
       posts++;
+      if (waitForPost) await waiting.promise;
       return route.fulfill({ json: { schemaVersion: 1, status: 'delivered', receiptId } });
     }
     return route.abort();
@@ -89,6 +106,9 @@ async function launch(page: Page) {
     host: page.locator('#bugdrop-managed-host'),
     delay: () => {
       delay = true;
+    },
+    holdPost: () => {
+      waitForPost = true;
     },
     resume: () => waiting.resolve(),
     posts: () => posts,
@@ -231,4 +251,86 @@ test('flow admission uses the same answer snapshot as rendering', async ({ page 
   expect(count).toBe(1);
   await expect(page.locator('input[type=file]')).toBeAttached();
   await expect(page.getByText('sample.png')).toHaveCount(0);
+});
+
+test('rich editor bounds inputs before losing the draft', async ({ page }) => {
+  const { host } = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  const title = host.locator('#title'),
+    description = host.locator('#description');
+  await title.fill('a'.repeat(257));
+  expect((await title.inputValue()).length).toBe(256);
+  await expect(description).toHaveAttribute('maxlength', '65536');
+  await description.fill('Correctable text');
+  await title.fill('Invalid\u202e');
+  await host.locator('#submit-btn').click();
+  await expect(description).toHaveValue('Correctable text');
+  await title.fill('Corrected');
+  await host.locator('#submit-btn').click();
+  await expect(host.getByRole('status')).toContainText(receiptId);
+});
+test('rich upload keeps the chooser and submission disabled while reading', async ({ page }) => {
+  const fixture = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  const host = fixture.host;
+  await host.locator('#title').fill('Files');
+  fixture.delay();
+  await host.locator('#attachment-upload').setInputFiles({
+    name: 'sample.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64'
+    ),
+  });
+  await expect.poll(fixture.queries).toBe(2);
+  const choose = host.locator('[data-action="choose-uploads"]');
+  expect(await choose.isDisabled()).toBe(true);
+  await expect(host.locator('#submit-btn')).toBeDisabled();
+  fixture.resume();
+  await expect(choose).toBeEnabled();
+  await expect(host.locator('#submit-btn')).toBeEnabled();
+});
+test('rich console cap preserves Unicode boundaries', async ({ page }) => {
+  const { host } = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  await host.locator('#title').fill('Unicode');
+  await host.locator('#send-console-logs').check();
+  await page.waitForFunction(() => originalLog !== console.log);
+  await page.evaluate(() => console.log('界'.repeat(999) + '🐞'));
+  await host.locator('#submit-btn').click();
+  await expect(host.getByRole('status')).toContainText(receiptId);
+  expect(await page.evaluate(() => sent.logs)).toEqual(['界'.repeat(999)]);
+});
+test('rich headless submit freezes the caller’s answers before discovery', async ({ page }) => {
+  await launch(page);
+  const title = await page.evaluate(async input => {
+    const a = { answer: 'First' };
+    const pending = BugDrop.registerVariant(input).submit(a);
+    a.answer = 'Second';
+    await pending;
+    return sent.title;
+  }, config);
+  expect(title).toBe('Feedback First');
+});
+
+test('rich inline reset preserves the active POST', async ({ page }) => {
+  const fixture = await launch(page);
+  fixture.holdPost();
+  await page.evaluate(async input => {
+    mounted = BugDrop.registerVariant(input).mount(document.getElementById('a')!);
+    await mounted.ready;
+  }, config);
+  await page.locator('#a input').fill('First');
+  await page.locator('#a .bdv-submit').click();
+  await expect.poll(fixture.posts).toBe(1);
+  const same = await page.evaluate(() => {
+    const initial = mounted.ready;
+    mounted.reset();
+    return mounted.ready === initial;
+  });
+  fixture.resume();
+  expect(same).toBe(true);
+  await expect(page.getByText('Your response was submitted.')).toBeVisible();
+  expect(fixture.posts()).toBe(1);
 });

@@ -109,6 +109,7 @@ function mount(
 ) {
   if (config.presentation.kind !== 'inline' || !(target instanceof HTMLElement))
     throw new TypeError('Expected an inline variant target');
+  const initial = structuredClone(options);
   const instanceId = createRuntimeId(config.id);
   let disposed = false;
   let active: MountedVariant | undefined;
@@ -134,7 +135,7 @@ function mount(
       active = mountInlineVariant({
         instanceId,
         config,
-        options,
+        options: initial,
         target,
         submit: variantSubmission(current, config),
       });
@@ -150,7 +151,7 @@ function mount(
       return ready;
     },
     reset() {
-      if (disposed) return;
+      if (disposed || session.submitting) return;
       clear();
       ready = start();
     },
@@ -219,7 +220,8 @@ export function createRichAPI(
       const config = variant(input).screens[0].config;
       return {
         id: config.id,
-        open(options) {
+        open(raw) {
+          const options = structuredClone(raw);
           if (config.presentation.kind !== 'modal') throw new TypeError('Expected a modal variant');
           return openReport(shared, install, notify, config.id, (session, instanceId) =>
             openModalVariant({
@@ -237,8 +239,9 @@ export function createRichAPI(
             throw new TypeError('Unsupported submission option');
           const session = new RichSession(install, () => {});
           try {
+            const draft = session.snapshot({ answers, options });
             await session.start();
-            return await variantSubmission(session, config)(answers, options);
+            return await variantSubmission(session, config)(draft.answers, draft.options);
           } finally {
             session.close();
           }

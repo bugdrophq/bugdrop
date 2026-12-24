@@ -7,6 +7,7 @@ import {
 import { bindTextSubmission } from './managed/receipt';
 import { createRichAPI } from './managed/registrations';
 import type { FlowModalPorts } from './flows/modal';
+import { validField } from './managed/report';
 import { RichSession } from './managed/session';
 import type { ManagedWidgetAPI } from './managed/ui';
 import { managedStrings, type ManagedStrings } from './managed/strings';
@@ -1755,7 +1756,17 @@ function showFeedbackFormWithScreenshotOption(
     const consoleLogsCheckbox = modal.querySelector('#send-console-logs') as HTMLInputElement;
     const closeBtn = modal.querySelector('.bd-close') as HTMLElement;
     const cancelBtn = modal.querySelector('[data-action="cancel"]') as HTMLElement;
-    let reading = false;
+    if (config.session) {
+      titleInput.maxLength = 256;
+      descInput.maxLength = 65536;
+      for (const input of [titleInput, descInput])
+        input.addEventListener('input', () => input.setCustomValidity(''));
+    }
+    const submitButton = form.querySelector<HTMLButtonElement>('#submit-btn')!;
+    function setReading(busy: boolean) {
+      if (!config.session) return;
+      uploadButton.disabled = uploadInput.disabled = submitButton.disabled = busy;
+    }
     if (config.session)
       consoleLogsCheckbox.addEventListener('change', () => {
         if (modal.isConnected) void config.session?.consoleConsent(consoleLogsCheckbox.checked);
@@ -1787,7 +1798,8 @@ function showFeedbackFormWithScreenshotOption(
     form.addEventListener('submit', e => {
       e.preventDefault();
 
-      if (config.session && (!form.isConnected || reading || !uploadError.hidden)) return;
+      if (config.session && (!form.isConnected || submitButton.disabled || !uploadError.hidden))
+        return;
       // Validate required fields
       if (!titleInput.value.trim()) {
         titleInput.classList.add('bd-input--error');
@@ -1795,6 +1807,17 @@ function showFeedbackFormWithScreenshotOption(
         return;
       }
 
+      if (config.session && config.managed) {
+        const strings = managedStrings[config.managed.locale];
+        for (const input of [titleInput, descInput]) {
+          const value = input.value.trim();
+          if (value && !validField(value, input.maxLength, input === descInput)) {
+            input.setCustomValidity(strings.preparationFailed);
+            input.reportValidity();
+            return;
+          }
+        }
+      }
       // Validate name if required
       if (config.requireName && nameInput && !nameInput.value.trim()) {
         nameInput.classList.add('bd-input--error');
@@ -1852,7 +1875,7 @@ function showFeedbackFormWithScreenshotOption(
 
     uploadButton.addEventListener('click', () => uploadInput.click());
     uploadInput.addEventListener('change', async () => {
-      if (config.session && (reading || !modal.isConnected)) return;
+      if (config.session && (uploadInput.disabled || !modal.isConnected)) return;
       const files = Array.from(uploadInput.files ?? []);
       uploadInput.value = '';
       uploadError.textContent = '';
@@ -1875,7 +1898,7 @@ function showFeedbackFormWithScreenshotOption(
       }
 
       try {
-        reading = true;
+        setReading(true);
         if (config.session && (!(await config.session.collect()) || !modal.isConnected)) return;
         const nextAttachments = await Promise.all(
           files.map(file => fileToAttachment(file, config.session?.signal))
@@ -1885,7 +1908,7 @@ function showFeedbackFormWithScreenshotOption(
       } catch {
         showError(t().uploadReadError);
       } finally {
-        reading = false;
+        setReading(false);
       }
     });
 
