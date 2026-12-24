@@ -118,10 +118,15 @@ export async function deliver(
   let outcome: Delivered | Failure = 'unavailable';
   try {
     await refresh();
-    const token = await bounded(
-      Promise.resolve(provider(binding)),
-      AbortSignal.any([signal, AbortSignal.timeout(30000)])
-    );
+    let token: string;
+    try {
+      token = await bounded(
+        Promise.resolve(provider(binding)),
+        AbortSignal.any([signal, AbortSignal.timeout(30000)])
+      );
+    } catch {
+      return 'unavailable';
+    }
     await refresh();
     signal.throwIfAborted();
     outcome = 'indeterminateWithoutSubmission';
@@ -141,7 +146,9 @@ export async function deliver(
       60000
     );
     outcome = result(response.status, response.value);
-  } catch {
+  } catch (error) {
+    // Let the session distinguish policy refusal from a discovery outage.
+    if (outcome !== 'indeterminateWithoutSubmission') throw error;
     // Once dispatch starts, only an exact receipt or pre-write failure resolves the marker.
   } finally {
     if (outcome !== 'indeterminateWithoutSubmission') await guard.release();

@@ -23,6 +23,7 @@ const config = {
 
 async function launch(page: Page) {
   let revision = 7;
+  let denyAt = 0;
   let waitForPost = false;
   let delay = false,
     posts = 0,
@@ -68,6 +69,8 @@ async function launch(page: Page) {
       return route.fulfill({ path: 'public/widget.js', contentType: 'application/javascript' });
     if (url.pathname === endpoint + '/policy') {
       queries++;
+      if (queries === denyAt)
+        return route.fulfill({ status: 403, json: { format: 'rich-v1', outcome: 'refused' } });
       if (delay) await waiting.promise;
       return route.fulfill({
         headers: { 'Cache-Control': 'no-store' },
@@ -123,6 +126,9 @@ async function launch(page: Page) {
     resume: () => waiting.resolve(),
     posts: () => posts,
     queries: () => queries,
+    refuse: (n: number) => {
+      denyAt = n;
+    },
   };
 }
 test('submitting during consent discovery waits for permission', async ({ page }) => {
@@ -657,5 +663,80 @@ test('denied modal attempts never read host answers', async ({ page }) => {
   }, config);
   expect(observed).toEqual({ reads: 0, first: 'blocked', second: 'blocked' });
   expect(fixture.queries()).toBe(0);
+  expect(fixture.posts()).toBe(0);
+});
+
+test('rejected flow options preserve an existing rich draft', async ({ page }) => {
+  const fixture = await launch(page);
+  await page.evaluate(input => {
+    BugDrop.registerVariant({ ...input, presentation: { kind: 'modal' } }).open();
+  }, config);
+  const answer = page.getByRole('textbox');
+  await answer.fill('Unsent');
+  const message = await page.evaluate(() => {
+    const flow = BugDrop.registerFlow({
+      id: 'photo',
+      configVersion: 1,
+      presentation: { kind: 'modal' },
+      forms: [
+        {
+          id: 'form',
+          title: 'Files',
+          fields: [{ type: 'attachments', id: 'files', label: 'Upload' }],
+        },
+      ],
+      screens: [{ type: 'form', form: 'form', id: 'entry' }],
+      issue: { title: 'Report' },
+      evidence: { attachments: 'form.files' },
+    });
+    try {
+      flow.open({ initialAnswers: { 'form.files': [] } });
+    } catch (e) {
+      return String(e);
+    }
+    return '';
+  });
+  expect(message).toContain('explicit user choice');
+  await expect(answer).toHaveValue('Unsent', { timeout: 1000 });
+  expect(fixture.posts()).toBe(0);
+});
+for (const check of [3, 4]) {
+  test('policy refusal stays blocked during submission check ' + check, async ({ page }) => {
+    const fixture = await launch(page);
+    fixture.refuse(check);
+    const pending = page.evaluate(
+      input => BugDrop.registerVariant({ ...input, presentation: { kind: 'modal' } }).open().result,
+      config
+    );
+    await page.getByRole('textbox').fill('Feedback');
+    await page.locator('.bdv-submit').click();
+    expect((await pending).status).toBe('blocked');
+    expect(fixture.queries()).toBe(check);
+    expect(fixture.posts()).toBe(0);
+  });
+}
+
+test('rejected variant options preserve an existing rich draft', async ({ page }) => {
+  const fixture = await launch(page);
+  await page.evaluate(input => {
+    BugDrop.registerVariant({ ...input, presentation: { kind: 'modal' } }).open();
+  }, config);
+  const answer = page.getByRole('textbox');
+  await answer.fill('Unsent');
+  const message = await page.evaluate(input => {
+    const other = BugDrop.registerVariant({
+      ...input,
+      id: 'another',
+      presentation: { kind: 'modal' },
+    });
+    try {
+      other.open({ initialAnswers: { unknown: 'value' } });
+    } catch (e) {
+      return String(e);
+    }
+    return '';
+  }, config);
+  expect(message).toContain('Unknown BugDrop variant answer');
+  await expect(answer).toHaveValue('Unsent');
   expect(fixture.posts()).toBe(0);
 });

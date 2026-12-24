@@ -4,6 +4,7 @@ import { compileFlowSections } from '../flows/issue-draft';
 import { normalizeFlowOpenOptions } from '../flows/field-validation';
 import { openFlowModal, type FlowModalPorts } from '../flows/modal';
 import type { FlowRuntime } from '../flows/runtime';
+import { assertKnownVariantAnswerKeys } from '../variants/answer-validation';
 import { createVariantRegistry } from '../variants/manager';
 import { compileIssueDraft } from '../variants/issue-draft';
 import { createRuntimeId } from '../variants/form';
@@ -68,7 +69,7 @@ function openReport(
   const instanceId = createRuntimeId(id);
   if (shared.isOpen())
     return { instanceId, result: Promise.resolve({ status: 'busy' }), close() {} };
-  closeActiveVariantModal();
+  let unregister: (() => void) | undefined;
   let active: Opened<Receipt> | undefined;
   let resolve!: (outcome: RichOutcome) => void;
   const result = new Promise<RichOutcome>(done => {
@@ -81,12 +82,11 @@ function openReport(
     notify(message);
   }
   function close() {
-    unregister();
+    unregister?.();
     session.close();
     if (active) active.close();
     else resolve({ status: 'closed' });
   }
-  const unregister = setActiveVariantModal({ close });
   const handle = Object.freeze({ instanceId, result, close });
   if (!session.hasConsent()) {
     fail(session.message);
@@ -100,11 +100,16 @@ function openReport(
     close();
     throw error;
   }
+  if (session.signal.aborted) return handle;
+  // Only replace the active draft once the new options have passed validation.
+  closeActiveVariantModal();
+  unregister = setActiveVariantModal({ close });
   void session
     .start()
     .then(() => {
       if (session.signal.aborted) return;
-      unregister();
+      unregister?.();
+      unregister = undefined;
       active = render();
       void active.result.then(resolve);
     })
@@ -239,6 +244,7 @@ export function createRichAPI(
           if (config.presentation.kind !== 'modal') throw new TypeError('Expected a modal variant');
           return openReport(shared, install, notify, config.id, (session, instanceId) => {
             const options = session.snapshot(raw);
+            assertKnownVariantAnswerKeys(config.fields, options?.initialAnswers ?? {});
             return () =>
               openModalVariant({
                 instanceId,

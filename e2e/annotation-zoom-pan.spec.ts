@@ -100,6 +100,42 @@ for (const viewport of [
       userAgent: phone.userAgent,
     });
 
+    if (viewport.width === 430 || viewport.width === 896) {
+      test('first launcher tap works while the default font stylesheet is pending', async ({
+        page,
+      }) => {
+        const pending = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        await page.route('https://fonts.googleapis.com/**', async route => {
+          const family = new URL(route.request().url()).searchParams.get('family');
+          if (family?.startsWith('Space Grotesk:wght@400')) {
+            pending.resolve();
+            await release.promise;
+          }
+          await route.fulfill({
+            contentType: 'text/css',
+            body: ':host { --fixture-loaded: yes; }',
+          });
+        });
+        await page.goto('/test/?localQa=1', { waitUntil: 'domcontentloaded' });
+        const host = page.locator('#bugdrop-host');
+        const trigger = host.locator('.bd-trigger');
+        const next = host.locator('[data-action="continue"]');
+        try {
+          await pending.promise;
+          await trigger.tap();
+          await expect(next).toBeVisible();
+        } finally {
+          release.resolve();
+        }
+        await expect(host).toHaveCSS('--fixture-loaded', 'yes');
+        await expect(trigger).toHaveCSS('position', 'fixed');
+        await expect(trigger).toHaveCSS('font-family', /Space Grotesk/);
+        await next.tap();
+        await expect(host.locator('#title')).toBeVisible();
+      });
+    }
+
     test('keeps navigation separate from tools', async ({ page }) => {
       await page.addInitScript(() => {
         (

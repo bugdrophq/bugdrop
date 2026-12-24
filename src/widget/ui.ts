@@ -77,8 +77,6 @@ export function injectStyles(shadow: ShadowRoot, config: WidgetConfig) {
 
   const styles = document.createElement('style');
   styles.textContent = `
-    ${fontImport}
-
     :host {
       /* Typography */
       --bd-font: ${fontFamily};
@@ -1695,6 +1693,12 @@ export function injectStyles(shadow: ShadowRoot, config: WidgetConfig) {
   `;
 
   shadow.appendChild(styles);
+  // Keep the launcher usable while WebKit waits for an optional font stylesheet.
+  if (fontImport) {
+    const fonts = document.createElement('style');
+    fonts.textContent = fontImport;
+    shadow.appendChild(fonts);
+  }
 
   // Create root wrapper and apply theme class + custom styles
   const root = document.createElement('div');
