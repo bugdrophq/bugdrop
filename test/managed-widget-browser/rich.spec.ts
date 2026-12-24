@@ -616,6 +616,8 @@ test('rich capture never forwards a partially redacted authorization line', asyn
   await page.waitForFunction(() => originalLog !== console.log);
   await page.evaluate(() => {
     console.warn('Authorization: Basic synthetic');
+    console.warn('https://example.test/app.js?Authorization%3DBasic%20syntheticTail');
+    console.warn('["Authorization","Basic syntheticTail"]');
     console.warn('Authorization: [redacted] synthetic');
     console.warn('token=sample extra words');
     console.warn('Public message');
@@ -623,6 +625,8 @@ test('rich capture never forwards a partially redacted authorization line', asyn
   await host.locator('#submit-btn').click();
   await expect(host.getByRole('status')).toContainText(receiptId);
   expect(await page.evaluate(() => sent.logs)).toEqual([
+    '[redacted]',
+    '[redacted]',
     '[redacted]',
     '[redacted]',
     '[redacted]',

@@ -2046,6 +2046,18 @@ describe('API Routes', () => {
         consoleLogs: [
           {
             level: 'error',
+            message: 'Authorization: [redacted] syntheticTail',
+            sourceUrl: 'https://example.test/a.js?Authorization%3DBasic%20syntheticTail',
+            lineNumber: 8,
+            columnNumber: 3,
+          },
+          {
+            level: 'warn',
+            message: 'x'.repeat(950) + ' Authorization: Basic syntheticTail' + ' '.repeat(80),
+          },
+          { level: 'log', message: 'Authorization: Bearer syntheticTail' },
+          {
+            level: 'error',
             message: 'Checkout failed with token=[redacted]',
             sourceUrl: 'https://example.test/app.js?token=abc123456789abcdefghijklmnopqrstuvwxyz',
             lineNumber: 12,
@@ -2069,6 +2081,10 @@ describe('API Routes', () => {
 
       const issueBody = mockCreateIssue.mock.calls[0][4];
       expect(issueBody).toContain('<summary>Console Logs</summary>');
+      expect(issueBody).not.toContain('syntheticTail');
+      expect(issueBody).toContain('[error] [redacted] ([redacted]:8:3)');
+      expect(issueBody).toContain('[warn] [redacted]');
+      expect(issueBody).toContain('[log] Authorization: Bearer [redacted]');
       expect(issueBody).toContain('[error] Checkout failed with token=[redacted]');
       expect(issueBody).toContain('https://example.test/app.js?token=[redacted]:12:4');
       expect(issueBody).toContain(

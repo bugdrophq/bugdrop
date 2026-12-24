@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { redactConsoleLogMessage } from '../src/widget/console-log-redaction';
+import { redactAuthorizationHeader } from '../src/widget/console-authorization';
+import vectors from './parity/console-authorization.json';
 
 describe('console log redaction', () => {
   it('redacts key/value and JSON-shaped secret fields', () => {
@@ -50,3 +52,11 @@ describe('console log redaction', () => {
     );
   });
 });
+
+it.each(vectors)(
+  'guards authorization fields before general redaction %#',
+  ({ input, expected }) => {
+    expect(redactAuthorizationHeader(input)).toBe(expected);
+    expect(redactAuthorizationHeader(expected)).toBe(expected);
+  }
+);

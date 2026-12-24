@@ -1,3 +1,4 @@
+import { redactAuthorizationHeader } from '../widget/console-authorization';
 import {
   hasControlChars,
   isPlainObject,
@@ -978,12 +979,13 @@ function formatConsoleLogEntry(entry: ConsoleLogEntry): string {
 
   const level = isConsoleLogLevel(entry.level) ? entry.level : 'log';
   const timestamp =
-    typeof entry.timestamp === 'string' ? normalizeMarkdownValue(entry.timestamp) : '';
+    typeof entry.timestamp === 'string'
+      ? redactAuthorizationHeader(normalizeMarkdownValue(entry.timestamp))
+      : '';
   const source = formatConsoleLogSource(entry);
-  const message = redactConsoleLogMessage(normalizeMarkdownValue(entry.message)).slice(
-    0,
-    MAX_CONSOLE_LOG_MESSAGE_CHARS
-  );
+  const message = redactConsoleLogMessage(
+    redactAuthorizationHeader(normalizeMarkdownValue(entry.message))
+  ).slice(0, MAX_CONSOLE_LOG_MESSAGE_CHARS);
   const prefix = timestamp ? `${timestamp} [${level}]` : `[${level}]`;
   return `${prefix} ${message}${source}`;
 }
@@ -991,7 +993,9 @@ function formatConsoleLogEntry(entry: ConsoleLogEntry): string {
 function formatConsoleLogSource(entry: ConsoleLogEntry): string {
   if (!entry.sourceUrl) return '';
 
-  const source = redactConsoleLogMessage(normalizeMarkdownValue(entry.sourceUrl));
+  const source = redactConsoleLogMessage(
+    redactAuthorizationHeader(normalizeMarkdownValue(entry.sourceUrl))
+  );
   const line = Number.isFinite(entry.lineNumber) ? entry.lineNumber : undefined;
   const column = Number.isFinite(entry.columnNumber) ? entry.columnNumber : undefined;
 

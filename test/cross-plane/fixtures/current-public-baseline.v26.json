@@ -1,15 +1,18 @@
 {
   "schemaVersion": 26,
-  "description": "Share the public renderer with V1 and explicitly negotiated rich submissions and include every shipped widget adapter in the public source fingerprint. Sorted path + NUL + bytes + NUL.",
-  "fileCount": 179,
-  "sha256": "f3529bc1d4e7c4129d5770b9eeca2e10538ff1248e5bfc506435e77edd39dad5",
+  "description": "Share the public renderer with V1 and explicitly negotiated rich submissions and include every shipped adapter in the public source fingerprint and protect console authorization values at capture and rendering. Sorted path + NUL + bytes + NUL.",
+  "fileCount": 180,
+  "sha256": "88697be52c55d78221b2abbafbaf8d8c53713bad37a80184cd14fc814722a183",
   "approvedDelta": {
     "previousBaseline": "current-public-baseline.v25.json",
     "previousSha256": "b7e04c89f75ec144583f94cf9438f5ad917a459c0da8150ad63f084b8e5251b9",
     "baseCommit": "8f19ba0e78631acc65b61ff515ef4932c55fd506",
     "changedPublicSources": [
+      "src/routes/api.ts",
       "src/widget/capture-flow.ts",
       "src/widget/capture-loading.ts",
+      "src/widget/console-authorization.ts",
+      "src/widget/console-logs.ts",
       "src/widget/delivery.ts",
       "src/widget/flows/extra-fields.ts",
       "src/widget/flows/form-screen.ts",
@@ -41,6 +44,6 @@
       "src/widget/variants/presentations/inline.ts",
       "src/widget/variants/presentations/modal.ts"
     ],
-    "reason": "Share the public renderer with V1 and explicitly negotiated rich submissions and include every shipped widget adapter in the public source fingerprint."
+    "reason": "Share the public renderer with V1 and explicitly negotiated rich submissions and include every shipped adapter in the public source fingerprint and protect console authorization values at capture and rendering."
   }
 }

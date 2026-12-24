@@ -144,7 +144,10 @@ test.describe('public modal FlowConfig V1 representative recipes', () => {
     const canonicalPageUrl = new URL(page.url());
     canonicalPageUrl.search = '';
     canonicalPageUrl.hash = '';
-    await page.evaluate(() => console.info('bug-report-log-marker'));
+    await page.evaluate(() => {
+      console.info('bug-report-log-marker');
+      console.warn('pRoXy-AuThOrIzAtIoN: Basic syntheticTail');
+    });
     const trigger = page.getByRole('button', { name: /feedback/i });
     await trigger.focus();
     const host = await openRecipe(page, 'bug-report');
@@ -239,6 +242,12 @@ test.describe('public modal FlowConfig V1 representative recipes', () => {
     expectValidPngDataUrl(payloads[0].screenshot);
     expect(materialPayload(payloads[1]!)).toEqual(materialPayload(payloads[0]!));
     expect(payloads[0].description).toContain('> Open settings\n> Click save');
+    for (const payload of payloads) {
+      expect(JSON.stringify(payload.consoleLogs)).not.toContain('syntheticTail');
+      expect(payload.consoleLogs).toContainEqual(
+        expect.objectContaining({ message: '[redacted]' })
+      );
+    }
     expect(payloads[0].consoleLogs?.some(entry => entry.message === 'bug-report-log-marker')).toBe(
       true
     );

@@ -37,6 +37,8 @@ it.each([
   { title: 'x\u202ey' },
   { logs: ['token=synthetic'] },
   { logs: ['Authorization: [redacted] synthetic'] },
+  { logs: ['https://example.test/?Authorization%3DBasic%20syntheticTail'] },
+  { logs: ['["Authorization","Basic syntheticTail"]'] },
   { logs: ['token=[redacted] extra words'] },
   { logs: ['\u001b[33mtoken=synthetic\u001b[0m'] },
   { logs: ['login\ftoken=synthetic'] },

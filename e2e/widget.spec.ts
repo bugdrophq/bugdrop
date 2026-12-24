@@ -526,6 +526,16 @@ test.describe('Widget Interaction', () => {
 
     await page.evaluate(() => {
       console.log('customer dashboard failed to save');
+      console.warn('Authorization: Basic syntheticTail');
+      console.warn('Authorization: Bearer syntheticTail');
+      console.warn('Authorization: Basic syntheticTail' + 'x'.repeat(1200));
+      window.dispatchEvent(
+        new ErrorEvent('error', {
+          message: 'Load failed',
+          filename: 'https://example.test/app.js?Authorization=Basic%20syntheticTail',
+          lineno: 14,
+        })
+      );
       console.warn('retry count', {
         token: 'abc123456789abcdefghijklmnopqrstuvwxyz',
         password: 'hunter2',
@@ -556,6 +566,18 @@ test.describe('Widget Interaction', () => {
       ])
     );
     expect(JSON.stringify(logs)).not.toContain('abc123456789abcdefghijklmnopqrstuvwxyz');
+    expect(JSON.stringify(logs)).not.toContain('syntheticTail');
+    expect(logs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ message: 'Authorization: Bearer [redacted]' }),
+        expect.objectContaining({
+          message: 'Load failed',
+          sourceUrl: '[redacted]',
+          lineNumber: 14,
+        }),
+        expect.objectContaining({ message: '[redacted]' }),
+      ])
+    );
     expect(JSON.stringify(logs)).not.toContain('hunter2');
     expect(JSON.stringify(logs)).not.toContain('sid=short');
   });

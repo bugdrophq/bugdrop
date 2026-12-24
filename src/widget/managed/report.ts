@@ -1,3 +1,4 @@
+import { redactAuthorizationHeader } from '../console-authorization';
 import { sanitizeAttachmentFilename } from '../../lib/attachment-filename';
 import { redactConsoleLogMessage } from '../console-log-redaction';
 
@@ -61,7 +62,7 @@ function checkText(value: string, limit: number, lines = false) {
 // masked, keep only complete placeholders with optional field labels.
 // A stable second pass alone cannot rule out a remaining credential.
 export function redactRichLog(value: string) {
-  const text = redactConsoleLogMessage(value);
+  const text = redactConsoleLogMessage(redactAuthorizationHeader(value));
   const marker = '[redacted]';
   if (!text.includes(marker)) return text;
   const labels = text.split(marker);
