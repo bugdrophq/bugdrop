@@ -36,6 +36,9 @@ it('binds the exact rich manifest, content and ordered binary parts', async () =
 it.each([
   { title: 'x\u202ey' },
   { logs: ['token=synthetic'] },
+  { logs: ['\u001b[33mtoken=synthetic\u001b[0m'] },
+  { logs: ['login\ftoken=synthetic'] },
+  { logs: ['token=[red'] },
   { attachments: Array(6).fill(example.attachments[0]) },
   { screenshot: 'data:image/png;base64,' },
   { sections: [{ label: 'a', text: 'x'.repeat(65537) }] },

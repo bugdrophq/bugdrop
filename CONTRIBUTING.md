@@ -133,7 +133,8 @@ The Widget checks the session and requests fresh policy before opening a form
 and before collecting evidence. Hidden pages discard the draft. Reopen with
 fresh consent and policy. Files, screenshots and console capture require
 separate user choices. Console capture includes only strings logged while
-enabled. Automatic and native screen sharing, identity mapping, prefilled
+enabled. Lines containing unsupported controls are replaced with a redaction.
+Automatic and native screen sharing, identity mapping, prefilled
 evidence, client-selected IDs and Issue links are unavailable in this profile.
 
 Use the scoped types in `src/widget/managed/rich-api.ts` for this handshake.

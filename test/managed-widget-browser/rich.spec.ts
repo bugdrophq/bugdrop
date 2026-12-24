@@ -8,6 +8,7 @@ declare const principal: AbortController;
 declare const sent: { title: string; logs: string[] };
 declare const originalLog: typeof console.log;
 declare let consent: boolean;
+declare let diagnosticCount: number;
 const origin = 'https://bugdrop.localhost';
 const app = '40000000-0000-4000-8000-000000000001';
 const endpoint = '/v1/rich-reports/' + app;
@@ -49,7 +50,11 @@ async function launch(page: Page) {
      return nativeFetch(url,options);
    };
    window.principal = new AbortController();
-   window.sessionCheck = () => ({reportConsent:window.consent,signal:window.principal.signal});
+   window.diagnosticCount = 0;
+   window.sessionCheck = () => {
+     if(location.hash === '#diagnostic' && ++window.diagnosticCount < 10) console.info('Checking consent');
+     return {reportConsent:window.consent,signal:window.principal.signal};
+   };
    window.token = () => location.hash==='#wait'?new Promise(()=>{}):'synthetic';
    const tag=document.createElement('script');
    tag.src='/widget.js';
@@ -381,7 +386,7 @@ test('rich logs keep control characters out of the report and redact secrets', a
   await host.locator('#submit-btn').click();
   await expect.poll(posts, { timeout: 2000 }).toBe(1);
   const logs = await page.evaluate(() => sent.logs);
-  expect(logs[0]).toContain('warning');
+  expect(logs).toEqual(['[redacted]']);
   expect(logs[0]).toContain('[redacted]');
   expect(logs[0]).not.toContain('\u001b');
   expect(logs[0]).not.toContain('example');
@@ -461,4 +466,33 @@ test('inline confirmation removes submitted fields before account changes', asyn
   await expect(page.getByText('Your response was submitted.')).toBeVisible();
   await page.evaluate(() => principal.abort());
   await expect(page.locator('#a input')).toHaveCount(0, { timeout: 1000 });
+});
+
+test('rich logs with hidden boundaries never expose colored secrets', async ({ page }) => {
+  const { host } = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  await host.locator('#title').fill('Colored logs');
+  await host.locator('#send-console-logs').check();
+  await page.waitForFunction(() => originalLog !== console.log);
+  await page.evaluate(() => console.warn('\u001b[33mtoken=example\u001b[0m'));
+  await host.locator('#submit-btn').click();
+  await expect(host.getByRole('status')).toContainText(receiptId);
+  expect(await page.evaluate(() => sent.logs)).toEqual(['[redacted]']);
+});
+test('consent callback diagnostics never recurse into rich capture', async ({ page }) => {
+  const { host } = await launch(page);
+  await page.evaluate(() => BugDrop.open());
+  await host.locator('#title').fill('Diagnostics');
+  await host.locator('#send-console-logs').check();
+  await page.waitForFunction(() => originalLog !== console.log);
+  const calls = await page.evaluate(() => {
+    diagnosticCount = 0;
+    location.hash = 'diagnostic';
+    console.warn('Public message');
+    return diagnosticCount;
+  });
+  expect(calls).toBe(1);
+  await host.locator('#submit-btn').click();
+  await expect(host.getByRole('status')).toContainText(receiptId);
+  expect(await page.evaluate(() => sent.logs)).toEqual(['Public message']);
 });

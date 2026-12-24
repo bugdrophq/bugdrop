@@ -19,6 +19,7 @@ export class RichSession {
   private logs: string[] = [];
   private restore: (() => void)[] = [];
   private logVersion = 0;
+  private checkingConsent = false;
   private failure: Failure = 'blocked';
   constructor(
     private readonly install: RichInstall,
@@ -61,13 +62,20 @@ export class RichSession {
     this.controller.abort();
   }
   private current() {
-    return (
-      !this.signal.aborted &&
-      !document.hidden &&
-      this.principal &&
-      !this.principal.aborted &&
-      this.principal === this.install.session()?.signal
-    );
+    // Host providers may log synchronously. Forward those calls to the original
+    // console without recording diagnostics or recursively asking for consent.
+    this.checkingConsent = true;
+    try {
+      return (
+        !this.signal.aborted &&
+        !document.hidden &&
+        this.principal &&
+        !this.principal.aborted &&
+        this.principal === this.install.session()?.signal
+      );
+    } finally {
+      this.checkingConsent = false;
+    }
   }
   async start() {
     if (!this.current()) throw new Error(this.message);
@@ -149,18 +157,21 @@ export class RichSession {
       const original = console[key];
       const wrapper = (...args: unknown[]) => {
         original.apply(console, args);
-        if (version !== this.logVersion) return;
+        if (version !== this.logVersion || this.checkingConsent) return;
         if (!this.current() || Date.now() >= this.expires) {
           this.deny();
           return;
         }
         // No object serialization, stack, source URL or pre-consent history.
-        // Redact before removing controls that can separate a key from other
-        // words. If the cap cuts through a redaction, suppress the entire line.
+        // Terminal formatting can obscure key boundaries. Suppress the entire
+        // line for unsafe controls or if the cap cuts through a redaction.
         const raw = args.filter(arg => typeof arg === 'string').join(' ');
-        const message = printable(redactConsoleLogMessage(raw))
-          .slice(0, 1000)
-          .replace(/[\uD800-\uDBFF]$/u, '');
+        const message =
+          printable(raw) !== raw
+            ? '[redacted]'
+            : redactConsoleLogMessage(raw)
+                .slice(0, 1000)
+                .replace(/[\uD800-\uDBFF]$/u, '');
         if (message.trim())
           this.logs.push(redactConsoleLogMessage(message) === message ? message : '[redacted]');
         while (this.logs.length > 50 || this.logs.join('').length > 12000) this.logs.shift();
