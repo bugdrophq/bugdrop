@@ -63,6 +63,20 @@ for (const entryPoint of entryPoints) {
       };
     }
 
+    test('delivery and receipt remain readable when the host sets zero font size', async ({
+      page,
+    }) => {
+      const fixture = await setup(page, { response: 'delivered' });
+      await page.addStyleTag({ content: 'body { font-size: 0; }' });
+      await fixture.host.locator('input[name="title"]').fill('Report');
+      await fixture.host.locator('textarea[name="description"]').fill('Example');
+      await fixture.host.getByRole('button', { name: 'Send feedback', exact: true }).click();
+      const receipt = fixture.host.locator('[data-role="receipt"]');
+      await expect(receipt).toContainText('00000000-0000-4000-8000-000000000001');
+      await expect(receipt).toBeVisible();
+      await expect(fixture.host.locator('[data-role="status"]')).toBeVisible();
+    });
+
     test('lost response followed by cold reload blocks a replacement report', async ({ page }) => {
       const fixture = await setup(page);
       await fixture.host.locator('input[name="title"]').fill('Potential duplicate');
@@ -76,6 +90,8 @@ for (const entryPoint of entryPoints) {
       expect(fixture.attempts()).toBe(1);
       await page.reload();
       await fixture.boot();
+      await page.addStyleTag({ content: 'body { font-size: 0; }' });
+      await expect(fixture.host.locator('[data-role="status"]')).toBeVisible();
       await expect(fixture.host.locator('[data-role="status"]')).toContainText(
         'Contact the site owner'
       );

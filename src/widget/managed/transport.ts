@@ -14,7 +14,7 @@ const authorizationTimeoutMs = 30_000;
 const deliveryTimeoutMs = 60_000;
 const responseLimit = 2048;
 
-function bounded<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+export function bounded<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const abort = () => reject(new Error('Submission timed out'));
     signal.addEventListener('abort', abort, { once: true });
@@ -23,7 +23,10 @@ function bounded<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-async function readOutcome(response: Response, signal: AbortSignal): Promise<Outcome> {
+export async function readResponse(
+  response: Response,
+  signal: AbortSignal
+): Promise<string | null> {
   const contentLength = response.headers.get('content-length');
   if (
     response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !==
@@ -32,7 +35,7 @@ async function readOutcome(response: Response, signal: AbortSignal): Promise<Out
       (!/^\d+$/.test(contentLength) || Number(contentLength) > responseLimit)) ||
     !response.body
   )
-    return { status: 'indeterminate' };
+    return null;
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let length = 0;
@@ -41,7 +44,7 @@ async function readOutcome(response: Response, signal: AbortSignal): Promise<Out
       const { done, value } = await bounded(reader.read(), signal);
       if (done) break;
       length += value.length;
-      if (length > responseLimit) return { status: 'indeterminate' };
+      if (length > responseLimit) return null;
       chunks.push(value);
     }
     const bytes = new Uint8Array(length);
@@ -51,7 +54,7 @@ async function readOutcome(response: Response, signal: AbortSignal): Promise<Out
       offset += chunk.length;
     }
     const decoded = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-    return parseOutcome(JSON.parse(decoded), response.status);
+    return decoded;
   } finally {
     void reader.cancel().catch(() => {});
     reader.releaseLock();
@@ -110,7 +113,10 @@ export async function createSubmission(
         }),
         controller.signal
       );
-      return await readOutcome(response, controller.signal);
+      const decoded = await readResponse(response, controller.signal);
+      return decoded === null
+        ? { status: 'indeterminate' }
+        : parseOutcome(JSON.parse(decoded), response.status);
     } catch {
       return { status: 'indeterminate' };
     } finally {

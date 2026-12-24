@@ -1,0 +1,122 @@
+[
+  {
+    "input": "Authorization: Basic syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "authorization=[redacted] syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "pRoXy-AuThOrIzAtIoN: Digest username=syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "Authorization: Bearer syntheticTail",
+    "expected": "Authorization: Bearer [redacted]"
+  },
+  {
+    "input": "authorization=Bearer [redacted]",
+    "expected": "authorization=Bearer [redacted]"
+  },
+  {
+    "input": "Authorization: [redacted]",
+    "expected": "Authorization: [redacted]"
+  },
+  {
+    "input": "Authorization: Bearer [redacted] syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "Authorization: [redac",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "sent 'Authorization' = 'Basic syntheticTail'",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "{\"Authorization\":\"Basic syntheticTail\"}",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "[\"Authorization\",\"Basic syntheticTail\"]",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "failed\r\nAuthorization:\tBasic\r\n syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "trace Authorization: [redacted]\n syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "https://example.test/app?Authorization=Basic+syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "/app?%41uthorization%3a%20Basic%20syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "/app?next=%2F%3FAuthorization%253DBasic%2520syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "/app?headers%5BAuthorization%5D=Basic+syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "Authorization check completed",
+    "expected": "Authorization check completed"
+  },
+  {
+    "input": "Checkout failed with token=[redacted]",
+    "expected": "Checkout failed with token=[redacted]"
+  },
+  {
+    "input": "https://example.test/authorization?step=2",
+    "expected": "https://example.test/authorization?step=2"
+  },
+  {
+    "input": "Basic formatting",
+    "expected": "Basic formatting"
+  },
+  {
+    "input": "%s: %s Authorization Basic syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "Authorization [redacted] syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "headers: \"{\\\"Authorization\\\": \\\"Basic syntheticTail\\\"}\"",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "[\"Proxy-Authorization\", \"Basic syntheticTail\"]",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "{\"headers\": \"Accept: text/plain\\r\\nAuthorization: Basic syntheticTail\"}",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "Authorization\\t: [redacted] syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "{\"\\u0041uthorization\":\"Basic syntheticTail\"}",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "https://example.test/log?payload=%5CnAuthorization%3A%20Basic%20syntheticTail",
+    "expected": "[redacted]"
+  },
+  {
+    "input": "authorization,Basic syntheticTail",
+    "expected": "[redacted]"
+  }
+]

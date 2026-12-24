@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bootstrapManagedWidget } from '../src/widget/managed/index';
-import { createManagedUI } from '../src/widget/managed/ui';
+import { bootstrapWidget } from '../src/widget/index';
+import type { ManagedWidgetHost } from '../src/widget/managed/ui';
+import * as recovery from '../src/widget/managed/recovery';
 import { createRecoveryGuard, type RecoveryGuard } from '../src/widget/managed/recovery';
 import type { Binding, Feedback, Outcome, TokenProvider } from '../src/widget/managed/protocol';
 
@@ -15,18 +16,42 @@ const tick = async () => {
   await Promise.resolve();
 };
 
+function script(attributes: Record<string, string> = {}) {
+  const element = document.createElement('script');
+  element.src = 'https://widget.bugdrop.dev/widget.v1.js';
+  Object.assign(element.dataset, {
+    contractVersion: '1',
+    applicationId: 'app_managed_browser_fixture',
+    authTokenProvider: '__bugdropSdkTokenProvider_test',
+    sdkVersion: '1.2.3',
+    ...attributes,
+  });
+  document.head.append(element);
+  vi.spyOn(document, 'currentScript', 'get').mockReturnValue(element);
+  return element;
+}
+
+function boot() {
+  const host: ManagedWidgetHost = window;
+  bootstrapWidget();
+  return host.BugDrop;
+}
+
 function setupUI(outcomes: Outcome[], guard?: RecoveryGuard) {
-  const host = document.createElement('div');
-  document.body.append(host);
+  script();
+  Object.assign(window, { __bugdropSdkTokenProvider_test: vi.fn() });
   const submit = vi.fn(async () => outcomes.shift() ?? { status: 'indeterminate' });
   const createSubmission = vi.fn(async (_feedback: Feedback) => ({ submit }));
-  const api = createManagedUI(host, {
-    theme: 'auto',
-    position: 'bottom-right',
-    buttonVisible: true,
-    createSubmission,
-    guard,
-  });
+  transport.createSubmission.mockImplementation(createSubmission);
+  vi.spyOn(recovery, 'createRecoveryGuard').mockReturnValueOnce(
+    guard ?? {
+      isBlocked: () => false,
+      acquire: async () => true,
+      release: async () => {},
+    }
+  );
+  const api = boot()!;
+  const host = document.getElementById('bugdrop-managed-host')!;
   const shadow = host.shadowRoot!;
   const find = <T extends Element>(selector: string) => shadow.querySelector<T>(selector)!;
   const fill = (title = 'A title', description = 'A description') => {
@@ -43,6 +68,8 @@ function setupUI(outcomes: Outcome[], guard?: RecoveryGuard) {
 }
 
 afterEach(() => {
+  window.BugDrop?.close?.();
+  document.head.querySelectorAll('script').forEach(element => element.remove());
   document.body.innerHTML = '';
   delete (window as unknown as { BugDrop?: unknown }).BugDrop;
   delete (window as unknown as Record<string, unknown>).__bugdropSdkTokenProvider_test;
@@ -170,11 +197,12 @@ describe('managed feedback UI', () => {
     const ui = setupUI([]);
     const launcher = ui.find<HTMLButtonElement>('[data-action="open"]');
     expect(ui.api.isButtonVisible()).toBe(true);
+    launcher.focus();
     launcher.click();
     expect(ui.api.isOpen()).toBe(true);
     expect(ui.shadow.activeElement).toBe(ui.find('input[name="title"]'));
     ui.api.setTheme('dark');
-    expect(ui.find<HTMLElement>('.root').dataset.theme).toBe('dark');
+    expect(ui.find<HTMLElement>('.bd-root').classList.contains('bd-dark')).toBe(true);
     ui.find<HTMLElement>('[data-role="dialog"]').dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
     );
@@ -281,21 +309,6 @@ describe('authorization-only recovery', () => {
 });
 
 describe('managed SDK bootstrap', () => {
-  function script(attributes: Record<string, string> = {}) {
-    const element = document.createElement('script');
-    element.src = 'https://widget.bugdrop.dev/widget.v1.js';
-    Object.assign(element.dataset, {
-      contractVersion: '1',
-      applicationId: 'app_managed_browser_fixture',
-      authTokenProvider: '__bugdropSdkTokenProvider_test',
-      sdkVersion: '1.2.3',
-      ...attributes,
-    });
-    document.head.append(element);
-    vi.spyOn(document, 'currentScript', 'get').mockReturnValue(element);
-    return element;
-  }
-
   it.each(['A'.repeat(16_384), 'abc+/='])(
     'boots with the actual SDK attributes and opaque token %#',
     async token => {
@@ -315,7 +328,7 @@ describe('managed SDK bootstrap', () => {
           return { submit: async () => ({ status: 'delivered', receiptId }) };
         }
       );
-      const api = bootstrapManagedWidget();
+      const api = boot();
       expect(api).not.toBeNull();
       expect(ready).toBe(1);
       expect(window.BugDrop).toBe(api);
@@ -337,25 +350,26 @@ describe('managed SDK bootstrap', () => {
     const current = script();
     current.src = 'http://localhost:4173/widget.managed.v1.js';
     (window as unknown as Record<string, unknown>).__bugdropSdkTokenProvider_test = vi.fn();
-    expect(bootstrapManagedWidget()).not.toBeNull();
+    expect(boot()).toBeTruthy();
   });
 
   it('refuses legacy attributes, unsafe URLs, missing providers and an existing widget', () => {
     const provider = vi.fn();
     (window as unknown as Record<string, unknown>).__bugdropSdkTokenProvider_test = provider;
     const current = script({ repo: 'owner/name' });
-    expect(bootstrapManagedWidget()).toBeNull();
+    expect(boot()).toBeUndefined();
     delete current.dataset.repo;
     current.src = 'https://user:pass@widget.bugdrop.dev/widget.v1.js';
-    expect(bootstrapManagedWidget()).toBeNull();
+    expect(boot()).toBeUndefined();
     current.src = 'https://widget.bugdrop.dev/widget.v1.js?x=1';
-    expect(bootstrapManagedWidget()).toBeNull();
+    expect(boot()).toBeUndefined();
     current.src = 'https://widget.bugdrop.dev/widget.v1.js';
     delete (window as unknown as Record<string, unknown>).__bugdropSdkTokenProvider_test;
-    expect(bootstrapManagedWidget()).toBeNull();
+    expect(boot()).toBeUndefined();
     (window as unknown as Record<string, unknown>).__bugdropSdkTokenProvider_test = provider;
-    (window as unknown as { BugDrop?: unknown }).BugDrop = {};
-    expect(bootstrapManagedWidget()).toBeNull();
+    const existing = {};
+    (window as unknown as { BugDrop?: unknown }).BugDrop = existing;
+    expect(boot()).toBe(existing);
     expect(document.getElementById('bugdrop-managed-host')).toBeNull();
   });
 });

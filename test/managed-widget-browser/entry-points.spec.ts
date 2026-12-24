@@ -32,13 +32,13 @@ for (const entryPoint of entryPoints) {
         );
         const launcher = host.getByRole('button', { name: 'Feedback', exact: true });
         await expect(launcher).toHaveCSS('background-color', 'rgb(161, 35, 111)');
-        await expect(launcher).toHaveCSS('left', '20px');
+        await expect(launcher).toHaveCSS('left', '0px');
         await launcher.click();
         const dialog = host.getByRole('dialog');
         await expect(dialog).toBeVisible();
         await expect(dialog).toHaveCSS(
           'background-color',
-          theme === 'dark' ? 'rgb(23, 32, 42)' : 'rgb(255, 255, 255)'
+          theme === 'dark' ? 'rgb(15, 23, 42)' : 'rgb(250, 250, 249)'
         );
         await expect(dialog.getByRole('button', { name: 'Send feedback' })).toHaveCSS(
           'background-color',
@@ -69,6 +69,9 @@ for (const entryPoint of entryPoints) {
       await host.locator('input[name="title"]').fill('Slow authorization');
       await host.locator('textarea[name="description"]').fill('Confirm the first delivery.');
       await host.locator('[data-action="submit"]').click();
+      await expect(host.locator('[data-role="status"]')).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(host.locator('.bd-close')).toBeFocused();
       await expect(host.locator('[data-role="receipt"]')).toContainText(receiptId, {
         timeout: 20000,
       });

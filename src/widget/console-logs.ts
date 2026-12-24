@@ -1,3 +1,4 @@
+import { redactAuthorizationHeader } from './console-authorization';
 import {
   redactConsoleLogMessage,
   MAX_CONSOLE_LOG_ENTRIES as MAX_ENTRIES,
@@ -69,7 +70,12 @@ function patchConsoleMethod(level: ConsoleLogLevel): void {
 function addLog(entry: ConsoleLogEntry): void {
   capturedLogs.push({
     ...entry,
-    message: redactConsoleLogMessage(entry.message).slice(0, MAX_MESSAGE_LENGTH),
+    message: redactConsoleLogMessage(redactAuthorizationHeader(entry.message)).slice(
+      0,
+      MAX_MESSAGE_LENGTH
+    ),
+    sourceUrl:
+      entry.sourceUrl && redactConsoleLogMessage(redactAuthorizationHeader(entry.sourceUrl)),
   });
   while (capturedLogs.length > MAX_ENTRIES) {
     capturedLogs.shift();

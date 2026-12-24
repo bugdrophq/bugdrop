@@ -17,12 +17,16 @@ const versions = {
 const digest = 'ade0221c97c51cc1b9cd28584a4b1b5577d9be1c02218b0739b5563f12fb7ab0';
 const url = `https://widget.bugdrop.dev/widget.managed.${digest}.js`;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const widget = readFileSync('dist/managed-widget/widget.managed.v1.js');
+const response = await fetch(url, { redirect: 'error', credentials: 'omit' });
+assert.equal(response.status, 200);
+const widget = Buffer.from(await response.arrayBuffer());
+const candidate = readFileSync('public/widget.js');
+const candidateUrl = `https://widget.bugdrop.dev/widget.managed.${hash(candidate)}.js`;
 assert.equal(hash(widget), digest);
 const origin = 'https://bugdrop.localhost/';
 const browser = await chromium.launch();
 
-async function observe(entry, script) {
+async function observe(entry, script, targetUrl = url) {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   const requests = [];
   try {
@@ -39,6 +43,8 @@ async function observe(entry, script) {
           contentType: 'text/html',
           body: '<!doctype html><body><script>window.loaded=[];window.addEventListener("bugdrop:ready",()=>loaded.push(Boolean(window.BugDrop)))</script></body>',
         });
+      if (target === candidateUrl)
+        return route.fulfill({ body: candidate, contentType: 'application/javascript' });
       if (target === url)
         return route.fulfill({ body: widget, contentType: 'application/javascript' });
       if (target === origin + 'widget.js') return route.fulfill({ path: 'public/widget.js' });
@@ -66,7 +72,7 @@ async function observe(entry, script) {
             document.body.append(tag);
           });
         },
-        entry === 'classic' ? origin + 'widget.js' : url
+        entry === 'classic' ? origin + 'widget.js' : targetUrl
       );
     const observed = await page.evaluate(async () => {
       const api = window.controller ?? window.BugDrop;
@@ -103,7 +109,7 @@ async function observe(entry, script) {
     assert.deepEqual(observed.loaded, [true]);
     assert.deepEqual([observed.hidden, observed.visible, observed.open], [false, true, false]);
     if (script) assert.deepEqual(observed.exports, inventory.methods[entry]);
-    assert.deepEqual(requests, [origin, classic ? origin + 'widget.js' : url]);
+    assert.deepEqual(requests, [origin, classic ? origin + 'widget.js' : targetUrl]);
     console.log(entry, observed.names.join(','), 'one script, zero reports');
   } finally {
     await page.close();
@@ -113,6 +119,7 @@ async function observe(entry, script) {
 try {
   await observe('classic');
   await observe('managed');
+  await observe('managed', undefined, candidateUrl);
   for (const [version, expected] of Object.entries(versions)) {
     const cwd = mkdtempSync(join(tmpdir(), 'bugdrop-public-'));
     try {
@@ -137,15 +144,17 @@ try {
         ['optIn', 'tokenProviderWithMetadata'],
       ]) {
         const path = entry === 'root' ? '@bugdrophq/bugdrop' : '@bugdrophq/bugdrop/opt-in';
-        const contents = `import * as sdk from '${path}';
+        for (const target of [url, candidateUrl]) {
+          const contents = `import * as sdk from '${path}';
      window.entryExports=Object.keys(sdk).sort();
-     window.controller=sdk.${entry === 'root' ? 'BugDrop' : 'BugDropOptIn'}.init({applicationId:'example',${provider}:()=>{throw Error('unexpected authorization')}});`;
-        const sdk = await build({
-          stdin: { contents, resolveDir: cwd },
-          write: false,
-          bundle: true,
-        });
-        await observe(entry, sdk.outputFiles[0].text);
+     window.controller=sdk.${entry === 'root' ? 'BugDrop' : 'BugDropOptIn'}.init({${target === url ? '' : 'widgetUrl:' + JSON.stringify(target) + ','}applicationId:'example',${provider}:()=>{throw Error('unexpected authorization')}});`;
+          const sdk = await build({
+            stdin: { contents, resolveDir: cwd },
+            write: false,
+            bundle: true,
+          });
+          await observe(entry, sdk.outputFiles[0].text, target);
+        }
       }
     } finally {
       rmSync(cwd, { recursive: true, force: true });

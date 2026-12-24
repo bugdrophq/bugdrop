@@ -4,24 +4,17 @@ import {
   VariantAnswerError,
 } from './answer-validation';
 import { createFieldController } from './fields';
-import type {
-  HeadlessSubmitOptions,
-  SubmissionResult,
-  VariantConfig,
-  VariantContext,
-} from './public-types';
+import type { HeadlessSubmitOptions, VariantConfig, VariantContext } from './public-types';
 
-interface VariantFormOptions {
+import type { Delivery } from '../delivery';
+interface VariantFormOptions<R extends Delivery> {
   config: Readonly<VariantConfig>;
   instanceId: string;
   context?: VariantContext;
   initialAnswers?: Record<string, unknown>;
-  submit(
-    answers: Record<string, unknown>,
-    options: HeadlessSubmitOptions
-  ): Promise<SubmissionResult>;
+  submit(answers: Record<string, unknown>, options: HeadlessSubmitOptions): Promise<R>;
   cancel?: { label: string; onCancel(): void };
-  onSubmitted?(result: SubmissionResult): void;
+  onSubmitted?(result: R): void;
 }
 
 interface VariantFormController {
@@ -30,7 +23,9 @@ interface VariantFormController {
   dispose(): void;
 }
 
-export function createVariantForm(options: VariantFormOptions): VariantFormController {
+export function createVariantForm<R extends Delivery>(
+  options: VariantFormOptions<R>
+): VariantFormController {
   const { config, instanceId } = options;
   const context = { ...(options.context ?? {}) };
   const initialAnswers = { ...(options.initialAnswers ?? {}) };
@@ -143,11 +138,7 @@ export function createVariantForm(options: VariantFormOptions): VariantFormContr
       const result = await options.submit(answers, { context, submissionId });
       if (disposed) return;
       setBusy(false);
-      successLink.hidden = !result.isPublic;
-      if (result.isPublic) successLink.href = result.issueUrl;
-      form.hidden = true;
-      success.hidden = false;
-      success.focus();
+      showConfirmation(form, success, successLink, result);
       options.onSubmitted?.(result);
     } catch (error) {
       if (disposed) return;
@@ -233,4 +224,19 @@ function readableFieldError(error: VariantAnswerError): string {
     ? error.message.slice(prefix.length)
     : error.message;
   return detail.charAt(0).toUpperCase() + detail.slice(1);
+}
+
+function showConfirmation(
+  form: HTMLElement,
+  success: HTMLElement,
+  link: HTMLAnchorElement,
+  result: Delivery
+) {
+  link.hidden = !('issueUrl' in result && result.isPublic);
+  if ('issueUrl' in result && result.isPublic) link.href = result.issueUrl;
+  // Rich reset mounts a fresh form. Keep no submitted fields in the page.
+  if ('receiptId' in result) form.remove();
+  else form.hidden = true;
+  success.hidden = false;
+  success.focus();
 }

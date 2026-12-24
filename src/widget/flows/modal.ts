@@ -1,6 +1,8 @@
 /* eslint-disable max-lines */
 import { createRuntimeId } from '../variants/form';
 import { closeActiveVariantModal } from '../variants/modal-coordinator';
+import type { Delivery, Opened, Outcome } from '../delivery';
+import type { RichSession } from '../managed/session';
 import type { SubmissionResult } from '../variants/public-types';
 import type { FlowDefinition } from './definition';
 import { normalizeFlowOpenOptions } from './field-validation';
@@ -22,9 +24,7 @@ import {
 import type {
   FlowConfig,
   FlowOpenOptions,
-  FlowOutcome,
   FlowSubmitAction,
-  OpenedFlow,
   ScreenshotScreen,
 } from './public-types';
 import { FlowRuntime, type CaptureEvidence } from './runtime';
@@ -34,7 +34,9 @@ import {
   type FlowScreenTransitionController,
 } from './screen-transition';
 import { createStyledFlowRoot } from './styles';
-export interface FlowModalPorts {
+export interface FlowModalPorts<R extends Delivery = SubmissionResult> {
+  session?: RichSession;
+  instanceId?: string;
   preflight(): Promise<{ status: 'installed' | 'not_installed' | 'unreachable'; appName?: string }>;
   capture(
     screen: Readonly<ScreenshotScreen>,
@@ -47,23 +49,23 @@ export interface FlowModalPorts {
       appearance: FlowConfig['appearance'];
     }
   ): Promise<CaptureEvidence & { returnToForm: boolean }>;
-  submit(runtime: FlowRuntime): Promise<SubmissionResult>;
+  submit(runtime: FlowRuntime): Promise<R>;
 }
-export function openFlowModal(
+export function openFlowModal<R extends Delivery>(
   definition: FlowDefinition,
   options: FlowOpenOptions | undefined,
-  ports: FlowModalPorts
-): OpenedFlow {
+  ports: FlowModalPorts<R>
+): Opened<R> {
   const normalized = normalizeFlowOpenOptions(definition, options);
   closeActiveVariantModal();
   return new FlowModalController(definition, normalized, ports).open();
 }
-class FlowModalController {
+class FlowModalController<R extends Delivery> {
   private readonly instanceId: string;
   private readonly previousFocus: HTMLElement | null;
   private readonly runtime: FlowRuntime;
-  private readonly result: Promise<FlowOutcome>;
-  private resolveOutcome!: (outcome: FlowOutcome) => void;
+  private readonly result: Promise<Outcome<R>>;
+  private resolveOutcome!: (outcome: Outcome<R>) => void;
   private readonly state: FlowModalState;
   private readonly screenTransition: FlowScreenTransitionController;
   private currentForm: FlowFormController | null = null;
@@ -79,9 +81,9 @@ class FlowModalController {
   constructor(
     private readonly definition: FlowDefinition,
     normalized: ReturnType<typeof normalizeFlowOpenOptions>,
-    private readonly ports: FlowModalPorts
+    private readonly ports: FlowModalPorts<R>
   ) {
-    this.instanceId = createRuntimeId(definition.flowId);
+    this.instanceId = ports.instanceId ?? createRuntimeId(definition.flowId);
     this.previousFocus = deepActiveElement();
     this.runtime = new FlowRuntime(definition, normalized.context, normalized.initialAnswers);
     this.result = new Promise(resolve => {
@@ -100,7 +102,7 @@ class FlowModalController {
     );
   }
 
-  open(): OpenedFlow {
+  open(): Opened<R> {
     const opened = Object.freeze({
       instanceId: this.instanceId,
       result: this.result,
@@ -155,7 +157,9 @@ class FlowModalController {
         this.instanceId,
         this.runtime.answers,
         this.definition.config.evidence?.submitter,
-        this.runtime.context
+        this.runtime.context,
+        this.ports.session,
+        this.definition.config.evidence?.sendConsoleLogs
       );
       surface = this.currentForm.element;
       const quoteText = screen.quotePreview
@@ -167,7 +171,11 @@ class FlowModalController {
         quote.textContent = quoteText;
         surface.querySelector('.bdv-header')?.appendChild(quote);
       }
-    } else surface = createScreenshotPrompt(screen);
+    } else {
+      surface = createScreenshotPrompt(screen);
+      const checkbox = surface.querySelector<HTMLInputElement>('[data-screenshot]');
+      if (checkbox && this.ports.session) checkbox.checked = false;
+    }
     addNavigation(
       surface,
       route,
@@ -190,7 +198,7 @@ class FlowModalController {
     const values = await this.currentForm?.snapshot();
     if (!values || version !== this.routePreviewVersion || !surface.isConnected || this.closed)
       return;
-    this.runtime.setFormAnswers(formId, values);
+    this.setAnswers(formId, values);
     const route = this.runtime.route();
     const screen = route.screen;
     if (!screen) return;
@@ -199,6 +207,12 @@ class FlowModalController {
     const next = surface.querySelector<HTMLButtonElement>('.bdv-submit');
     if (next && !(screen.type === 'form' && screen.submitActions))
       next.textContent = screen.continueLabel ?? (route.hasNext ? 'Continue' : 'Submit');
+  }
+
+  private setAnswers(form: string, values: Record<string, unknown>) {
+    this.runtime.setFormAnswers(form, values);
+    const logs = this.definition.config.evidence?.sendConsoleLogs;
+    if (logs && this.runtime.answers[logs] !== true) void this.ports.session?.consoleConsent(false);
   }
 
   private async back(screen: NonNullable<ReturnType<FlowRuntime['current']>>): Promise<void> {
@@ -210,7 +224,7 @@ class FlowModalController {
         this.busy = false;
         return;
       }
-      if (values) this.runtime.setFormAnswers(screen.form, values);
+      if (values) this.setAnswers(screen.form, values);
     }
     this.runtime.back();
     this.busy = false;
@@ -230,7 +244,7 @@ class FlowModalController {
         this.busy = false;
         return;
       }
-      this.runtime.setFormAnswers(screen.form, values);
+      this.setAnswers(screen.form, values);
     }
     if (screen.type === 'screenshot') {
       this.busy = false;
@@ -334,6 +348,7 @@ class FlowModalController {
   private close(settleClosed = true): void {
     if (this.closed) return;
     this.closed = true;
+    this.ports.session?.close();
     this.preflightVersion += 1;
     this.captureAbortController?.abort();
     this.captureAbortController = null;
@@ -345,7 +360,7 @@ class FlowModalController {
     if (this.previousFocus?.isConnected) this.previousFocus.focus();
   }
 
-  private settle(outcome: FlowOutcome): void {
+  private settle(outcome: Outcome<R>): void {
     if (this.settled) return;
     this.settled = true;
     this.resolveOutcome(outcome);

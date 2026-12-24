@@ -11,16 +11,25 @@ export function compileFlowIssueDraft(
   answers: Readonly<Record<string, unknown>>,
   context: Readonly<Record<string, FlowScalar>>
 ): FlowIssueDraft {
+  const { title, sections } = compileFlowSections(config, answers, context);
+  return {
+    title,
+    description: sections.map(({ label, text }) => '## ' + label + '\n\n' + text).join('\n\n'),
+    category: config.issue.classification ?? 'bug',
+  };
+}
+
+export function compileFlowSections(
+  config: Readonly<FlowConfig>,
+  answers: Readonly<Record<string, unknown>>,
+  context: Readonly<Record<string, FlowScalar>>
+) {
   const title = interpolate(config.issue.title, answers).trim().slice(0, 256);
   if (!title) throw new TypeError('BugDrop flow Issue title cannot be empty');
   const sections = (config.issue.sections ?? [])
     .map(section => compileSection(config, section, answers, context))
-    .filter((value): value is string => value !== null);
-  return {
-    title,
-    description: sections.join('\n\n'),
-    category: config.issue.classification ?? 'bug',
-  };
+    .filter(value => value !== null);
+  return { title, sections };
 }
 
 function interpolate(template: string, answers: Readonly<Record<string, unknown>>): string {
@@ -34,11 +43,11 @@ function compileSection(
   section: FlowIssueSection,
   answers: Readonly<Record<string, unknown>>,
   context: Readonly<Record<string, FlowScalar>>
-): string | null {
+) {
   const value = 'answer' in section ? answers[section.answer] : context[section.context];
   if (section.omitWhenEmpty && (value === undefined || value === null || value === '')) return null;
   const rendered = formatValue(config, section, value);
-  return `## ${section.heading}\n\n${rendered}`;
+  return { label: section.heading, text: rendered };
 }
 
 function formatValue(

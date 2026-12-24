@@ -1,7 +1,10 @@
 import { createRecoveryGuard } from './recovery';
 import { createSubmission } from './transport';
 import { isSubmissionToken, type Binding, type TokenProvider } from './protocol';
-import { createManagedUI, type ManagedWidgetAPI } from './ui';
+import type { ReportConsent, SessionProvider } from './rich-api';
+import type { RichInstall } from './session';
+import type { TextSubmission } from './receipt';
+import type { ManagedWidgetAPI, ManagedWidgetHost } from './ui';
 import { parsePresentation } from './presentation';
 import { resolveWidgetLocale, widgetLocaleSetting } from '../locale';
 import { managedStrings } from './strings';
@@ -9,6 +12,7 @@ import { managedStrings } from './strings';
 const providerName = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const allowedAttributes = new Set([
   'contractVersion',
+  'sessionProvider',
   'applicationId',
   'authTokenProvider',
   'sdkVersion',
@@ -19,7 +23,7 @@ const allowedAttributes = new Set([
   'locale',
 ]);
 
-function validApplicationId(value: string | undefined): boolean {
+function validApplicationId(value: string | undefined): value is string {
   return (
     typeof value === 'string' && value.length >= 3 && value.length <= 200 && value === value.trim()
   );
@@ -51,10 +55,12 @@ function endpointFromScript(script: HTMLScriptElement): string | null {
 function resolveProvider(script: HTMLScriptElement): TokenProvider | null {
   const name = script.dataset.authTokenProvider;
   if (!name || !providerName.test(name)) return null;
-  const callable: unknown = (window as unknown as Record<string, unknown>)[name];
+  const callable: unknown = Reflect.get(window, name);
   if (typeof callable !== 'function') return null;
+  const rich = script.dataset.contractVersion === '2';
   return async (binding: Binding): Promise<string> => {
     try {
+      if (rich && Reflect.get(window, name) !== callable) throw new Error();
       const token: unknown = await Reflect.apply(callable, window, [binding]);
       if (!isSubmissionToken(token)) throw new Error();
       return token;
@@ -65,13 +71,53 @@ function resolveProvider(script: HTMLScriptElement): TokenProvider | null {
   };
 }
 
-/** Synchronous, opt-in bootstrap for the separately built managed artifact. */
-export function bootstrapManagedWidget(): ManagedWidgetAPI | null {
+// A classic provider alone is not a managed handshake. Any SDK-only
+// attribute commits this tag to strict validation, even an empty attribute.
+export function requestsManaged(script: HTMLScriptElement): boolean {
+  return (
+    script.dataset.applicationId !== undefined ||
+    script.dataset.contractVersion !== undefined ||
+    script.dataset.sessionProvider !== undefined ||
+    script.dataset.sdkVersion !== undefined ||
+    script.dataset.presentation !== undefined
+  );
+}
+
+export type ManagedInstall =
+  TextSubmission | (Omit<TextSubmission, 'guard' | 'createSubmission'> & { rich: RichInstall });
+
+function resolveSession(name: string | undefined): SessionProvider | null {
+  if (!name || !providerName.test(name)) return null;
+  const callback: unknown = Reflect.get(window, name);
+  if (typeof callback !== 'function') return null;
+  return () => {
+    try {
+      if (Reflect.get(window, name) !== callback) return null;
+      const current: ReportConsent | null = Reflect.apply(callback, window, []);
+      return current?.reportConsent === true && current.signal instanceof AbortSignal
+        ? { signal: current.signal, reportConsent: true }
+        : null;
+    } catch {
+      return null;
+    }
+  };
+}
+
+export function bootstrapManagedWidget(): ManagedInstall | null {
   const script = document.currentScript;
-  if (!(script instanceof HTMLScriptElement) || 'BugDrop' in window) return null;
+  if (!(script instanceof HTMLScriptElement)) return null;
+  const applicationId = script.dataset.applicationId;
+  const rich = script.dataset.contractVersion === '2';
+  const session = rich ? resolveSession(script.dataset.sessionProvider) : null;
   if (
-    script.dataset.contractVersion !== '1' ||
-    !validApplicationId(script.dataset.applicationId) ||
+    (rich
+      ? !session ||
+        script.dataset.sessionProvider === script.dataset.authTokenProvider ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          applicationId ?? ''
+        )
+      : script.dataset.contractVersion !== '1' || script.dataset.sessionProvider !== undefined) ||
+    !validApplicationId(applicationId) ||
     !Object.keys(script.dataset).every(key => allowedAttributes.has(key))
   )
     return null;
@@ -91,20 +137,9 @@ export function bootstrapManagedWidget(): ManagedWidgetAPI | null {
   const parent = document.body ?? document.documentElement;
   if (!parent || document.getElementById('bugdrop-managed-host')) return null;
   const request = script.dataset.presentation;
-  const host = document.createElement('div');
-  host.id = 'bugdrop-managed-host';
   try {
     const presentation = request === undefined ? {} : parsePresentation(request, parent);
     if (!presentation) return null;
-    const api = createManagedUI(host, {
-      locale: resolveWidgetLocale(widgetLocaleSetting(script), managedStrings),
-      theme,
-      position,
-      buttonVisible: button !== 'false',
-      accent: presentation.accent,
-      guard: createRecoveryGuard(script.dataset.applicationId!, endpoint),
-      createSubmission: feedback => createSubmission(feedback, endpoint, tokenProvider),
-    });
     // An opted-in widget mounts only if the initiating loader accepts the staged configuration.
     if (
       request !== undefined &&
@@ -113,14 +148,47 @@ export function bootstrapManagedWidget(): ManagedWidgetAPI | null {
       )
     )
       return null;
-    parent.append(host);
-    (window as unknown as { BugDrop?: ManagedWidgetAPI }).BugDrop = api;
-    window.dispatchEvent(new CustomEvent('bugdrop:ready'));
-    return api;
+    if (
+      (rich &&
+        script.dispatchEvent(
+          new CustomEvent('bugdrop:rich-ready', { detail: 'rich-v1', cancelable: true })
+        )) ||
+      'BugDrop' in window ||
+      document.getElementById('bugdrop-host') ||
+      document.getElementById('bugdrop-managed-host')
+    )
+      return null;
+    const locale = resolveWidgetLocale(widgetLocaleSetting(script), managedStrings);
+    if (session)
+      return {
+        theme,
+        position,
+        buttonVisible: button !== 'false',
+        locale,
+        accent: presentation.accent,
+        rich: {
+          applicationId,
+          endpoint: new URL('/v1/rich-reports/' + applicationId, endpoint).href,
+          session,
+          provider: tokenProvider,
+          locale,
+        },
+      };
+    return {
+      locale,
+      theme,
+      position,
+      buttonVisible: button !== 'false',
+      accent: presentation.accent,
+      guard: createRecoveryGuard(applicationId, endpoint),
+      createSubmission: feedback => createSubmission(feedback, endpoint, tokenProvider),
+    };
   } catch {
-    host.remove();
     return null;
   }
 }
 
-if (typeof document !== 'undefined') bootstrapManagedWidget();
+export function publishManaged(host: ManagedWidgetHost, api: ManagedWidgetAPI) {
+  host.BugDrop = api;
+  host.dispatchEvent(new CustomEvent('bugdrop:ready'));
+}

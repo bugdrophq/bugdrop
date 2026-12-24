@@ -16,8 +16,12 @@ const en = {
   descriptionRequired: 'Enter a description.',
   descriptionLimit: 'Description must be at most 16,384 UTF-8 bytes of text.',
   invalidCategory: 'Select a valid category.',
+  richSubmitting: 'Sending feedback. Keep this tab open until delivery is confirmed.',
+  missingText: 'Not provided.',
   submitting: 'Sending feedback. You can return to this window later.',
   delivered: 'Feedback delivered.',
+  blocked: 'Feedback is blocked.',
+  unavailable: 'Feedback is temporarily unavailable.',
   indeterminateWithSubmission:
     'Delivery could not be confirmed. Do not send a new report. Use Check result.',
   indeterminateWithoutSubmission:
@@ -48,8 +52,12 @@ const cs: ManagedStrings = {
   descriptionRequired: 'Zadejte popis.',
   descriptionLimit: 'Popis smí mít nejvýše 16 384 bajtů textu v kódování UTF-8.',
   invalidCategory: 'Vyberte platnou kategorii.',
+  richSubmitting: 'Odesílá se zpětná vazba. Nechte tuto kartu otevřenou až do potvrzení doručení.',
+  missingText: 'Neuvedeno.',
   submitting: 'Odesílá se zpětná vazba. Do tohoto okna se můžete vrátit později.',
   delivered: 'Zpětná vazba byla doručena.',
+  blocked: 'Odeslání zpětné vazby je zablokováno.',
+  unavailable: 'Odeslání zpětné vazby je dočasně nedostupné.',
   indeterminateWithSubmission:
     'Doručení se nepodařilo potvrdit. Neodesílejte novou zpětnou vazbu. Použijte tlačítko Ověřit výsledek.',
   indeterminateWithoutSubmission:

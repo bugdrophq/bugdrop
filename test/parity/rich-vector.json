@@ -1,0 +1,7 @@
+{
+  "manifest": "{\"format\":\"rich-v1\",\"applicationId\":\"40000000-0000-4000-8000-000000000001\",\"origin\":\"https://app.example.com\",\"submissionId\":\"018f1f2e-7b4a-7c3d-9e10-4f5a6b7c8d90\",\"policyRevision\":7,\"title\":\"Save failed\",\"appVersion\":\"1.0\",\"consent\":{\"report\":true,\"screenshot\":true,\"attachments\":true,\"console\":true},\"parts\":[{\"kind\":\"content\",\"name\":\"\",\"type\":\"application/json\",\"length\":103,\"digest\":\"C641FO_c9CoXLWGbA9lSOmu-rkP5061E8uPINFyKhL0\"},{\"kind\":\"screenshot\",\"name\":\"screenshot.png\",\"type\":\"image/png\",\"length\":8,\"digest\":\"TEtqO-ExSrhhOL70MU3eAi5gCWDYaJosj4YxgC0g2rY\"},{\"kind\":\"attachment\",\"name\":\"sample.pdf\",\"type\":\"application/pdf\",\"length\":8,\"digest\":\"4W-l2bUZKHVduFuRfwKXurryLHpH6X2SEq2rVuYboE4\"}]}",
+  "payloadDigest": "Hrn34SbCNKFfrRwR5BcVdl9mQU4FrNBPlu8QpOSmS4w",
+  "content": "{\"sections\":[{\"label\":\"Steps\",\"text\":\"Open 🐞\\nSave\"}],\"logs\":[\"token=[redacted] Bearer [redacted]\"]}",
+  "filesHex": ["89504e470d0a1a0a", "255044462d312e34"],
+  "wireDigest": "MlMBQfwUv5va1uYt63sBxEDnqPpDXvALeQoDv7gFUbg"
+}

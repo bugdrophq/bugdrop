@@ -1,22 +1,19 @@
 import { assertKnownVariantAnswerKeys } from '../answer-validation';
 import { createRuntimeId, createVariantForm } from '../form';
-import type {
-  MountedVariant,
-  VariantConfig,
-  VariantMountOptions,
-  SubmissionResult,
-} from '../public-types';
+import type { MountedVariant, VariantConfig, VariantMountOptions } from '../public-types';
 import { createStyledVariantRoot } from '../styles';
 import { installRadixDialogCompatibility } from '../../radix-compat';
 
+import type { Delivery } from '../../delivery';
 interface InlineMountOptions {
   config: Readonly<VariantConfig>;
   target: HTMLElement;
+  instanceId?: string;
   options?: VariantMountOptions;
   submit(
     answers: Record<string, unknown>,
     options: { context?: VariantMountOptions['context']; submissionId?: string }
-  ): Promise<SubmissionResult>;
+  ): Promise<Delivery>;
 }
 
 export function mountInlineVariant(input: InlineMountOptions): MountedVariant {
@@ -28,7 +25,7 @@ export function mountInlineVariant(input: InlineMountOptions): MountedVariant {
   }
   assertKnownVariantAnswerKeys(input.config.fields, input.options?.initialAnswers ?? {});
 
-  const instanceId = createRuntimeId(input.config.id);
+  const instanceId = input.instanceId ?? createRuntimeId(input.config.id);
   const host = document.createElement('div');
   host.dataset.bugdropOwned = '';
   host.dataset.bugdropInstance = instanceId;

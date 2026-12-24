@@ -88,19 +88,62 @@ widget build and run the same presentation, accessibility, and delivery scenario
 Delivery requests are intercepted in the browser. The classic self-hosted script
 continues to use its existing compatibility suites.
 
+The `bugdrop` package declarations describe classic `data-repo` installs.
+Classic pages can call `window.BugDrop.registerFlow` and `registerVariant`
+after checking that the widget is present. SDK clients should use the
+controller returned by their SDK entry. A direct V1 tag has only the seven
+lifecycle and presentation methods. Loading identical bytes does not add
+registration support to a V1 handshake.
+
 The direct managed tag accepts `data-locale`. Without it, the managed tag and
 packed SDK use the host page's `<html lang>`. Managed supports Czech and falls
 back to English. The pinned SDKs do not require a locale option.
 
-`npm run build:widget:managed` writes `dist/managed-widget/manifest.json` beside
-the bundle. It records the local `filename`, `sizeBytes`, full `sha256`, and
-checksum-addressed `hostedFilename`. Verify the local file against the manifest
-before uploading those bytes to `https://widget.bugdrop.dev/<hostedFilename>`.
+`npm run build:widget` builds the single browser entry at `public/widget.js`.
+The parity fixture computes the digest from those bytes, serves them at an
+isolated checksum-addressed URL, and verifies the browser response. The SDK
+consumer in `dist/managed-widget/` is a test harness. Run `npm run test:parity`
+to compare both published SDK entries with their original hosted default and
+an explicit local candidate override. This check reads the public registry and
+the pinned script. It sends no reports. Local builds never change a hosted pin.
 
 Widget CI tests changes against a pinned SDK revision. SDK CI tests changes
 against a pinned Widget revision. Update those pins through reviewed PRs when
 qualifying a new counterpart. Widget CI also exercises the previous supported
 SDK with presentation disabled for that older package.
+
+### Exercising the candidate rich contract
+
+Run `npm run test:parity:paired -- /path/to/widget.js /path/to/screenshots`
+with one locally built release artifact. Both modes load those bytes in isolated
+browsers. Requests go to recording substitutes with synthetic data. The runner
+also exports `paired(path, out, loader)` for an integration fixture supplying
+the same host controls. Released packages keep their existing V1 handshake and
+default URL. The paired rich fixture emulates a future loader.
+
+Contract 2 requires a UUID application ID, the existing binding provider and a
+separate `data-session-provider` callback. The initiating loader must acknowledge
+the cancelable `bugdrop:rich-ready` event on its own script synchronously with
+`preventDefault()` for detail `rich-v1`. Check the presentation acknowledgment
+separately when passing presentation options. The synchronous host callback
+returns null until the signed-in user explicitly consents to reporting. It then
+returns `{ reportConsent: true, signal }` with the same live AbortSignal for that
+session. Abort on sign-out, account changes, consent withdrawal or teardown.
+The Widget checks the session and requests fresh policy before opening a form
+and before collecting evidence. Hidden pages discard the draft. Reopen with
+fresh consent and policy. Files, screenshots and console capture require
+separate user choices. Console capture includes only strings logged while
+enabled. String calls with multiple arguments or unsupported control characters
+are replaced with a redaction. Synchronous consent checks are excluded.
+Automatic and native screen sharing, identity mapping, prefilled
+evidence, client-selected IDs and Issue links are unavailable in this profile.
+
+Use the scoped types in `src/widget/managed/rich-api.ts` for this handshake.
+Inline reset is ignored while submitting or after unmount. Otherwise it starts
+a fresh session without the original answers or context. Await the new `ready`
+promise before interaction. A rich result is an opaque receipt or a generic failure. An
+unresolved send blocks replacement submissions, including across reloads.
+There is no automatic retry, protocol fallback or hosted enablement.
 
 ### Checking unused code
 
@@ -111,7 +154,7 @@ the scanner version, processed count, reachable sources and individual findings.
 The reporter exits unsuccessfully on scan or coverage errors. Run
 `npm run test:knip` to exercise both graphs and the failure controls.
 
-The production profile includes the public Worker, both widget builds, package
+The production profile includes the public Worker, the widget and its V1 adapter, package
 declarations and managed staging Worker manifests. The latter exercise runtime
 code including PostgreSQL, even though they are separate from the public service.
 Keep the explicit Worker and declaration entries marked with `!` for production

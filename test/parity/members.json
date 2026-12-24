@@ -92,5 +92,13 @@
     "SubmissionTokenProviderWithMetadata": "(binding: SubmissionBinding, metadata: BrowserVersionMetadata) => SubmissionCapability | Promise<SubmissionCapability> BrowserVersionMetadata SubmissionBinding branch0.SubmissionCapability branch1.Promise<SubmissionCapability> branch1.SubmissionCapability",
     "BugDropOptInOptions": "'tokenProvider' BugDropBrowserOptions Omit<BugDropBrowserOptions, 'tokenProvider'> tokenProviderWithMetadata tokenProviderWithMetadata.SubmissionTokenProviderWithMetadata",
     "BugDropOptIn": "init init.BugDropController init.BugDropOptInOptions"
+  },
+  "managed/rich-api": {
+    "ReportConsent": "reportConsent reportConsent.true signal signal.AbortSignal",
+    "SessionProvider": "() => ReportConsent | null branch0.ReportConsent branch1.null",
+    "Receipt": "receiptId receiptId.string status status.'delivered'",
+    "RichOutcome": "branch0.result branch0.result.Receipt branch0.status branch0.status.'submitted' branch1.status branch1.status.branch0.'blocked' branch1.status.branch1.'unavailable' branch1.status.branch2.'unresolved' branch1.status.branch3.'busy' branch1.status.branch4.'closed'",
+    "OpenedReport": "close close.void instanceId instanceId.string result result.Promise<RichOutcome> result.RichOutcome",
+    "RichWidgetAPI": "ManagedWidgetAPI registerFlow registerFlow.FlowConfig registerFlow.id registerFlow.id.string registerFlow.open registerFlow.open.FlowOpenOptions registerFlow.open.OpenedReport registerVariant registerVariant.VariantConfig registerVariant.id registerVariant.id.string registerVariant.mount registerVariant.mount.HTMLElement registerVariant.mount.VariantOpenOptions registerVariant.mount.instanceId registerVariant.mount.instanceId.string registerVariant.mount.ready registerVariant.mount.ready.Promise<void> registerVariant.mount.ready.void registerVariant.mount.reset registerVariant.mount.reset.void registerVariant.mount.unmount registerVariant.mount.unmount.void registerVariant.open registerVariant.open.OpenedReport registerVariant.open.VariantOpenOptions registerVariant.submit registerVariant.submit.'submissionId' registerVariant.submit.HeadlessSubmitOptions registerVariant.submit.Omit<HeadlessSubmitOptions, 'submissionId'> registerVariant.submit.Promise<Receipt> registerVariant.submit.Receipt registerVariant.submit.Record<string, unknown> registerVariant.submit.string registerVariant.submit.unknown"
   }
 }

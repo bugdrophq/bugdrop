@@ -132,3 +132,29 @@ describe('console log capture', () => {
     expect(second[0].message).toBe('entry-5');
   });
 });
+
+it('masks header values before capping messages and preserves source coordinates', async () => {
+  const capture = await loadCapture();
+  const message = 'x '.repeat(480) + 'Authorization: Basic syntheticTail' + ' trailing'.repeat(30);
+  window.dispatchEvent(
+    new ErrorEvent('error', {
+      message,
+      filename: 'https://example.test/app?Authorization%3DBasic%20syntheticTail',
+      lineno: 18,
+      colno: 2,
+    })
+  );
+  expect(capture.getConsoleLogSnapshot()).toMatchObject([
+    { message: '[redacted]', sourceUrl: '[redacted]', lineNumber: 18, columnNumber: 2 },
+  ]);
+});
+
+it('protects header names and schemes passed as separate console substitutions', async () => {
+  const capture = await loadCapture();
+  console.info({ headers: 'Accept: text/plain\r\nAuthorization: Basic syntheticTail' });
+  console.info('%s: %s', 'Authorization', 'Basic syntheticTail');
+  expect(capture.getConsoleLogSnapshot().map(entry => entry.message)).toEqual([
+    '[redacted]',
+    '[redacted]',
+  ]);
+});

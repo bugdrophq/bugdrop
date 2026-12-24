@@ -21,6 +21,7 @@ type CaptureLoadingOptions = {
   showLoading?: boolean;
   captureOptions?: CaptureScreenshotOptions;
   signal?: AbortSignal;
+  beforeCapture?: { collect(): Promise<boolean> };
 };
 type CaptureOperation = Promise<CapturePayload> | (() => Promise<CapturePayload>);
 
@@ -67,7 +68,11 @@ export async function capturePromiseWithLoading(
     if (loadingModal) {
       await waitForLoadingPaint();
     }
-    if (opts?.signal?.aborted) {
+    if (
+      opts?.signal?.aborted ||
+      (opts?.beforeCapture && !(await opts.beforeCapture.collect())) ||
+      opts?.signal?.aborted
+    ) {
       loadingModal?.remove();
       return { kind: 'cancelled' };
     }

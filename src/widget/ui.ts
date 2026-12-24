@@ -77,8 +77,6 @@ export function injectStyles(shadow: ShadowRoot, config: WidgetConfig) {
 
   const styles = document.createElement('style');
   styles.textContent = `
-    ${fontImport}
-
     :host {
       /* Typography */
       --bd-font: ${fontFamily};
@@ -501,6 +499,8 @@ export function injectStyles(shadow: ShadowRoot, config: WidgetConfig) {
     }
 
     .bd-modal--annotator {
+      /* The fixed overlay can be smaller than viewport units under host CSS zoom. */
+      max-height: min(90vh, 100%);
       width: min(96vw, 1100px);
       max-width: 1100px;
       position: relative;
@@ -671,6 +671,13 @@ export function injectStyles(shadow: ShadowRoot, config: WidgetConfig) {
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--bd-border-focus) 15%, transparent);
     }
 
+    .bd-custom-accent :focus-visible {
+      outline: 3px solid var(--bd-border-focus);
+      outline-offset: 4px;
+      box-shadow: 0 0 0 2px #fff, 0 0 0 4px #000;
+    }
+
+    [data-role="receipt"] { overflow-wrap: anywhere; }
     .bd-textarea {
       min-height: 100px;
       resize: vertical;
@@ -697,6 +704,11 @@ export function injectStyles(shadow: ShadowRoot, config: WidgetConfig) {
     .bd-btn-primary:hover {
       background: var(--bd-primary-hover);
       box-shadow: var(--bd-shadow-md);
+    }
+
+    /* Keep the evaluated foreground paired with its original accent. */
+    .bd-custom-accent .bd-btn-primary:hover {
+      background: var(--bd-primary);
     }
 
     .bd-dark .bd-btn-primary:hover {
@@ -1435,7 +1447,7 @@ export function injectStyles(shadow: ShadowRoot, config: WidgetConfig) {
         width: 100%;
         max-width: 100%;
         height: 100dvh;
-        max-height: 100dvh;
+        max-height: min(100dvh, 100%);
         border-radius: 0;
         padding-left: env(safe-area-inset-left, 0px);
         padding-right: env(safe-area-inset-right, 0px);
@@ -1681,6 +1693,12 @@ export function injectStyles(shadow: ShadowRoot, config: WidgetConfig) {
   `;
 
   shadow.appendChild(styles);
+  // Keep the launcher usable while WebKit waits for an optional font stylesheet.
+  if (fontImport) {
+    const fonts = document.createElement('style');
+    fonts.textContent = fontImport;
+    shadow.appendChild(fonts);
+  }
 
   // Create root wrapper and apply theme class + custom styles
   const root = document.createElement('div');

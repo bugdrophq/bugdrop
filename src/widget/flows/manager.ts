@@ -14,14 +14,12 @@ export function createFlowManager(
   ports: Pick<FlowModalPorts, 'preflight' | 'capture'>,
   runtime: { isLegacyModalOpen(): boolean } = { isLegacyModalOpen: () => false }
 ): FlowManager {
-  const flows = new Map<string, FlowDefinition>();
+  const define = createFlowRegistry();
   return {
     register(config) {
-      const normalized = validateAndFreezeFlowConfig(config);
-      if (flows.has(normalized.id))
-        throw new TypeError(`BugDrop flow is already registered: ${normalized.id}`);
-      const definition = normalizeFlowDefinition(normalized);
-      flows.set(normalized.id, definition);
+      const definition = define(config);
+      const normalized = definition.config;
+
       return Object.freeze({
         id: normalized.id,
         open(options?: FlowOpenOptions) {
@@ -43,5 +41,17 @@ export function createFlowManager(
         },
       });
     },
+  };
+}
+
+export function createFlowRegistry() {
+  const flows = new Map<string, FlowDefinition>();
+  return (config: FlowConfig) => {
+    const normalized = validateAndFreezeFlowConfig(config);
+    if (flows.has(normalized.id))
+      throw new TypeError(`BugDrop flow is already registered: ${normalized.id}`);
+    const definition = normalizeFlowDefinition(normalized);
+    flows.set(normalized.id, definition);
+    return definition;
   };
 }

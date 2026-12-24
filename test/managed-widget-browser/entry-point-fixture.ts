@@ -76,17 +76,9 @@ export async function setupEntryPoint(
     accentColor?: string;
   } = {}
 ) {
-  const directory = 'dist/managed-widget';
-  const manifest = JSON.parse(await readFile(`${directory}/manifest.json`, 'utf8'));
-  expect(manifest).toMatchObject({ schemaVersion: 1, filename: 'widget.managed.v1.js' });
-  const widget = await readFile(`${directory}/${manifest.filename}`);
+  const widget = await readFile('public/widget.js');
   const digest = createHash('sha256').update(widget).digest('hex');
-  expect(manifest).toMatchObject({
-    sizeBytes: widget.byteLength,
-    sha256: digest,
-    hostedFilename: `widget.managed.${digest}.js`,
-  });
-  const widgetUrl = `${widgetOrigin}/${manifest.hostedFilename}`;
+  const widgetUrl = `${widgetOrigin}/widget.managed.${digest}.js`;
   let widgetRequests = 0;
   await page.route('**/*', async route => {
     const request = route.request();

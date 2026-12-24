@@ -1,3 +1,16 @@
+import {
+  bootstrapManagedWidget,
+  requestsManaged,
+  publishManaged,
+  type ManagedInstall,
+} from './managed';
+import { bindTextSubmission } from './managed/receipt';
+import { createRichAPI } from './managed/registrations';
+import type { FlowModalPorts } from './flows/modal';
+import { validField } from './managed/report';
+import { RichSession } from './managed/session';
+import type { ManagedWidgetAPI } from './managed/ui';
+import { managedStrings, type ManagedStrings } from './managed/strings';
 import { postFeedback } from './classic-delivery';
 import { resolveWidgetApiUrl } from './api-url';
 import { getDomNodeCount, getRedactionCount, isFullPageDisabled } from './screenshot';
@@ -47,7 +60,7 @@ import { installRadixDialogCompatibility } from './radix-compat';
 import { finishLegacyModalClose } from './legacy-modal-accessibility';
 import { closeActiveVariantModal } from './variants/modal-coordinator';
 import { resolveAccentColor } from '../defaults';
-import type { BugDropPublicAPI } from './variants/public-types';
+import type { BugDropPublicAPI } from './public-api';
 import { createVariantManager, type VariantManager } from './variants/manager';
 import { runDefaultJourney } from './default-flow/runtime';
 import { normalizeDefaultDefinition } from './default-flow/definition';
@@ -73,6 +86,8 @@ type FeedbackAttachment = {
 };
 
 interface WidgetConfig {
+  managed?: ManagedInstall;
+  session?: RichSession;
   repo: string;
   apiUrl: string;
   authTokenProvider?: BugDropAuthTokenProvider;
@@ -122,13 +137,6 @@ interface WidgetConfig {
   locale: SupportedLocale;
   // Form of address for locales that have an informal variant (currently German)
   formality: Formality;
-}
-
-// Declare global BugDrop API
-declare global {
-  interface Window {
-    BugDrop?: BugDropPublicAPI;
-  }
 }
 
 interface FeedbackData {
@@ -391,12 +399,61 @@ function parseCategoryLabels(rawValue: string | undefined): CategoryLabelConfig 
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-bootstrapClassicWidget();
+// A second classic script may replace a detached classic host. Never take
+// ownership of a live instance, a different loader or an unrelated global.
+const classicRoot = Symbol.for('bugdrop.classic.root');
+bootstrapWidget();
 
-function bootstrapClassicWidget() {
+export function bootstrapWidget() {
+  const prior: unknown =
+    window.BugDrop && Object.getOwnPropertyDescriptor(window.BugDrop, classicRoot)?.value;
+  if (
+    (window.BugDrop != null &&
+      !(window.BugDrop instanceof Element) &&
+      !(window.BugDrop instanceof HTMLCollection) &&
+      !(prior instanceof HTMLElement && !prior.isConnected)) ||
+    document.getElementById('bugdrop-host') ||
+    document.getElementById('bugdrop-managed-host')
+  )
+    return;
   // Read config from script tag (fallback to src-based lookup for async/defer)
   const script = (document.currentScript ||
     document.querySelector('script[src*="bugdrop"][src*="widget"]')) as HTMLScriptElement;
+  if (!(script instanceof HTMLScriptElement)) return;
+  if (requestsManaged(script)) {
+    const managed = bootstrapManagedWidget();
+    if (!managed) return;
+    const { locale, theme, position, accent, buttonVisible } = managed;
+    setLocale(locale, 'formal');
+    initWidget({
+      managed,
+      locale,
+      theme,
+      position,
+      showButton: buttonVisible,
+      repo: '',
+      apiUrl: '',
+      font: 'system-ui',
+      buttonStyle: 'label',
+      accentColor: accent?.background ?? '#1769aa',
+      showName: false,
+      requireName: false,
+      showEmail: false,
+      requireEmail: false,
+      buttonDismissible: false,
+      showRestore: false,
+      welcome: 'never',
+      screenshotMode: 'optional',
+      issueLinkVisibility: 'never',
+      sendConsoleLogs: false,
+      formality: 'formal',
+    });
+    return;
+  }
+  bootstrapClassicWidget(script);
+}
+
+function bootstrapClassicWidget(script: HTMLScriptElement) {
   if (!document.currentScript) {
     console.warn(
       '[BugDrop] document.currentScript is null — do not use async or defer on the BugDrop script tag.'
@@ -530,8 +587,6 @@ function bootstrapClassicWidget() {
 
   setLocale(config.locale, config.formality);
 
-  startConsoleLogCapture();
-
   // Validate config
   if (!config.repo) {
     console.error('[BugDrop] Missing data-repo attribute');
@@ -540,6 +595,7 @@ function bootstrapClassicWidget() {
       `[BugDrop] Invalid data-repo format "${config.repo}". Expected "owner/repo" (e.g., "octocat/hello-world").`
     );
   } else {
+    startConsoleLogCapture();
     initWidget(config);
   }
 }
@@ -625,6 +681,7 @@ function getTriggerPositionKey(config: WidgetConfig): string {
 }
 
 function getStoredTriggerTop(config: WidgetConfig): number | null {
+  if (config.managed) return null;
   try {
     const raw = localStorage.getItem(getTriggerPositionKey(config));
     if (!raw) return null;
@@ -637,6 +694,7 @@ function getStoredTriggerTop(config: WidgetConfig): number | null {
 }
 
 function saveTriggerTop(config: WidgetConfig, top: number): void {
+  if (config.managed) return;
   try {
     localStorage.setItem(getTriggerPositionKey(config), String(Math.round(top)));
   } catch {
@@ -835,10 +893,11 @@ function createPullTab(root: HTMLElement, config: WidgetConfig): HTMLElement {
 function initWidget(config: WidgetConfig) {
   // Store config for API access
   _widgetConfig = config;
+  _triggerButton = null;
 
   // If button is not dismissible, clear any stale dismissed state from localStorage
   // This ensures the button shows on non-dismissible pages even after visiting dismissible ones
-  if (!config.buttonDismissible) {
+  if (!config.managed && !config.buttonDismissible) {
     try {
       localStorage.removeItem(BUGDROP_DISMISSED_KEY);
     } catch {
@@ -848,9 +907,13 @@ function initWidget(config: WidgetConfig) {
 
   // Create Shadow DOM for style isolation
   const host = document.createElement('div');
-  host.id = 'bugdrop-host';
+  host.id = config.managed ? 'bugdrop-managed-host' : 'bugdrop-host';
+  if (config.managed) {
+    host.lang = config.locale;
+    host.dataset.bugdropOwned = '';
+  }
   host.style.pointerEvents = 'auto';
-  document.body.appendChild(host);
+  (document.body ?? document.documentElement).appendChild(host);
 
   const shadow = host.attachShadow({ mode: 'open' });
   installRadixDialogCompatibility(host);
@@ -867,6 +930,12 @@ function initWidget(config: WidgetConfig) {
 
   // Inject styles and create root wrapper
   const root = injectStyles(shadow, config);
+  if (config.managed) {
+    // Preserve the managed text baseline even when the host zeroes its font size.
+    root.style.font = '14px/1.5 var(--bd-font)';
+    root.style.setProperty('--bd-primary-text', config.managed.accent?.foreground ?? '#fff');
+    if (config.managed.accent) root.classList.add('bd-custom-accent');
+  }
   _widgetRoot = root;
 
   // Determine if button should be rendered
@@ -887,9 +956,6 @@ function initWidget(config: WidgetConfig) {
 
   // Expose the BugDrop API
   exposeBugDropAPI(root, config);
-
-  // Dispatch ready event
-  window.dispatchEvent(new CustomEvent('bugdrop:ready'));
 }
 
 // Create and expose the BugDrop JavaScript API
@@ -901,10 +967,32 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
   let variantManager: VariantManager | undefined;
   let flowManager: FlowManager | undefined;
 
-  window.BugDrop = {
+  const text = config.managed && !('rich' in config.managed) ? config.managed : undefined;
+  let retained: HTMLElement | undefined;
+  let focusText: (() => void) | undefined;
+  const shared: ManagedWidgetAPI = {
     // Open the feedback modal programmatically
     open: () => {
-      if (!_isModalOpen) {
+      if (_isModalOpen) return;
+      if (text) {
+        const strings = managedStrings[text.locale];
+        const modal = createModal(root, strings.feedbackFormTitle, '');
+        modal.style.zIndex = '2147483647';
+        modal.querySelector('.bd-modal')!.setAttribute('data-role', 'dialog');
+        const close = modal.querySelector<HTMLButtonElement>('.bd-close')!;
+        close.setAttribute('aria-label', strings.closeDialog);
+        close.addEventListener('click', () => {
+          if (modal.isConnected) shared.close();
+        });
+        if (!retained) {
+          retained = document.createElement('div');
+          retained.innerHTML = feedbackForm(config, '', '', '', undefined, strings);
+          focusText = bindTextSubmission(retained, text, strings);
+        }
+        modal.querySelector('.bd-body')!.append(retained);
+        _isModalOpen = true;
+        focusText?.();
+      } else {
         openFeedbackFlow(root, config, { skipWelcome: true });
       }
     },
@@ -912,6 +1000,15 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
     // Close the current modal
     close: () => {
       if (_isModalOpen) {
+        if (text) {
+          root.querySelector('.bd-overlay')?.remove();
+          _isModalOpen = false;
+          finishLegacyModalClose(
+            root,
+            shared.isButtonVisible() ? (_triggerButton ?? undefined) : undefined
+          );
+          return;
+        }
         _activeDefaultJourneyController?.abort();
         _activeDefaultJourneyController = null;
         // Use the screen's close action so its pending result settles, then
@@ -934,7 +1031,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
     show: () => {
       // Clear dismissed state when explicitly called
       try {
-        localStorage.removeItem(BUGDROP_DISMISSED_KEY);
+        if (!config.managed) localStorage.removeItem(BUGDROP_DISMISSED_KEY);
       } catch {
         // localStorage may be blocked
       }
@@ -951,7 +1048,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
         window.requestAnimationFrame(() => {
           if (_triggerButton) reclampVisibleTriggerPosition(_triggerButton, config);
         });
-      } else if (config.showButton) {
+      } else if (config.showButton || config.managed) {
         // Recreate button if it was removed
         createTriggerButton(root, config);
       }
@@ -982,7 +1079,51 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
       applyThemeClass(root, resolved);
       applyCustomStyles(root, config, resolved);
     },
+  };
+  // Fix for data-theme="auto" not following OS changes after init. One
+  // persistent listener gated by `currentMode === 'auto'` so explicit
+  // light/dark modes ignore OS changes. Cleanup fn is discarded — widgets
+  // live for the page lifetime.
+  attachSystemThemeListener(resolved => {
+    if (currentMode !== 'auto') return;
+    applyThemeClass(root, resolved);
+    applyCustomStyles(root, config, resolved);
+  });
 
+  if (text) {
+    publishManaged(window, shared);
+    return;
+  }
+  const captureFor =
+    (session?: RichSession): FlowModalPorts['capture'] =>
+    async (screen, includeScreenshot, signal, view) => {
+      const captureView = createFlowCaptureView(view, config);
+      try {
+        return await runScreenshotCaptureFlow(
+          captureView.root,
+          { ...config, session, screenshotMode: screen.mode },
+          includeScreenshot,
+          () => {},
+          signal
+        );
+      } finally {
+        captureView.dispose();
+      }
+    };
+  if (config.managed && 'rich' in config.managed) {
+    publishManaged(
+      window,
+      createRichAPI(
+        shared,
+        config.managed.rich,
+        captureFor,
+        message => void showRichStatus(root, message)
+      )
+    );
+    return;
+  }
+  const classic: BugDropPublicAPI = {
+    ...shared,
     // The sidecar is created only on the first registration. Legacy-only pages
     // do not allocate variant maps, IDs, DOM, listeners, observers, or storage.
     registerVariant: variantConfig => {
@@ -1009,20 +1150,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
         },
         {
           preflight: () => checkInstallation(config),
-          capture: async (screen, includeScreenshot, signal, view) => {
-            const captureView = createFlowCaptureView(view, config);
-            try {
-              return await runScreenshotCaptureFlow(
-                captureView.root,
-                { ...config, screenshotMode: screen.mode },
-                includeScreenshot,
-                () => {},
-                signal
-              );
-            } finally {
-              captureView.dispose();
-            }
-          },
+          capture: captureFor(),
         },
         { isLegacyModalOpen: () => _isModalOpen }
       );
@@ -1030,15 +1158,9 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
     },
   };
 
-  // Fix for data-theme="auto" not following OS changes after init. One
-  // persistent listener gated by `currentMode === 'auto'` so explicit
-  // light/dark modes ignore OS changes. Cleanup fn is discarded — widgets
-  // live for the page lifetime.
-  attachSystemThemeListener(resolved => {
-    if (currentMode !== 'auto') return;
-    applyThemeClass(root, resolved);
-    applyCustomStyles(root, config, resolved);
-  });
+  Object.defineProperty(classic, classicRoot, { value: root });
+  window.BugDrop = classic;
+  window.dispatchEvent(new CustomEvent('bugdrop:ready'));
 }
 
 // Helper to create the trigger button (used by show() API and pull tab restore)
@@ -1054,6 +1176,11 @@ function createTriggerButton(root: HTMLElement, config: WidgetConfig, isRestorin
       : t().triggerAriaLabel
   );
 
+  if (config.managed) {
+    if (!('rich' in config.managed)) trigger.style.zIndex = '2147483646';
+    trigger.setAttribute('data-action', 'open');
+    trigger.setAttribute('aria-label', t().triggerLabel);
+  }
   if (config.buttonDismissible) {
     const closeBtn = document.createElement('button');
     closeBtn.className = 'bd-trigger-close';
@@ -1102,7 +1229,9 @@ function createTriggerButton(root: HTMLElement, config: WidgetConfig, isRestorin
       _triggerDragMoved = false;
       return;
     }
-    openFeedbackFlow(root, config);
+    if (config.managed) {
+      if (trigger.isConnected) window.BugDrop?.open();
+    } else openFeedbackFlow(root, config);
   });
 }
 
@@ -1123,6 +1252,29 @@ async function openFeedbackFlow(
   _activeDefaultJourneyController = controller;
   const { signal } = controller;
 
+  if (config.managed && 'rich' in config.managed) {
+    const session = new RichSession(config.managed.rich, message => {
+      if (signal.aborted) return;
+      window.BugDrop?.close();
+      showRichStatus(root, message);
+    });
+    signal.addEventListener('abort', () => session.close(), { once: true });
+    try {
+      await session.start();
+      if (!signal.aborted)
+        await runPrivateDefaultJourney(root, { ...config, session }, opts, signal);
+    } catch {
+      session.close();
+      if (!signal.aborted) await showRichStatus(root, session.message);
+    } finally {
+      session.close();
+      if (_activeDefaultJourneyController === controller) {
+        _activeDefaultJourneyController = null;
+        _isModalOpen = false;
+      }
+    }
+    return;
+  }
   const testRuntime = __BUGDROP_ENABLE_TEST_HOOKS__ ? requestedDefaultJourney() : undefined;
   const useFlowRuntime =
     testRuntime === 'private' ||
@@ -1245,7 +1397,7 @@ async function runPrivateDefaultJourney(
     welcome: config.welcome,
     screenshotMode: config.screenshotMode,
     skipWelcome: Boolean(opts?.skipWelcome),
-    hasSeenWelcome: hasSeenWelcome(config.repo),
+    hasSeenWelcome: config.managed ? true : hasSeenWelcome(config.repo),
     showName: config.showName,
     requireName: config.requireName,
     showEmail: config.showEmail,
@@ -1265,11 +1417,13 @@ async function runPrivateDefaultJourney(
     definition,
     {
       preflight: recipe =>
-        checkInstallation(config, {
-          repo: recipe.repo,
-          apiUrl: recipe.apiUrl,
-          authTokenProvider: recipe.authTokenProvider,
-        }),
+        config.session
+          ? Promise.resolve({ status: 'installed' as const })
+          : checkInstallation(config, {
+              repo: recipe.repo,
+              apiUrl: recipe.apiUrl,
+              authTokenProvider: recipe.authTokenProvider,
+            }),
       showPreflightFailure: result =>
         showInstallPrompt(
           root,
@@ -1307,7 +1461,9 @@ async function runPrivateDefaultJourney(
           root,
           captureConfig,
           details.includeScreenshot,
-          () => rememberComplexScreenshotSkip(captureConfig, details),
+          () => {
+            if (!config.managed) rememberComplexScreenshotSkip(captureConfig, details);
+          },
           signal
         );
         return { ...result, returnToDetails: result.returnToForm };
@@ -1461,6 +1617,98 @@ interface FeedbackFormResult {
   prefillSnapshot: BugDropPrefill;
 }
 
+function feedbackForm(
+  config: WidgetConfig,
+  initialDescription: string,
+  nameFieldHtml: string,
+  emailFieldHtml: string,
+  initialValues?: FeedbackFormResult | null,
+  text?: ManagedStrings
+) {
+  return `
+        <form id="feedback-form" ${text ? 'data-role="feedback" novalidate' : ''}>
+          ${
+            text
+              ? ''
+              : `
+          <div class="bd-form-group">
+            <label class="bd-label">${escapeWidgetText(t().categoryLabel)}</label>
+            <div class="bd-category-selector" style="display: flex; gap: 8px; margin-top: 6px;">
+              <label class="bd-category-option" style="flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: var(--bd-border-style); border-radius: var(--bd-radius-sm); cursor: pointer; transition: all 0.15s ease;">
+                <input type="radio" name="category" value="bug" ${getCategoryChecked(initialValues, 'bug')} style="accent-color: var(--bd-primary);" />
+                <span style="font-size: 0.9rem;">🐛 ${escapeWidgetText(t().categoryBug)}</span>
+              </label>
+              <label class="bd-category-option" style="flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: var(--bd-border-style); border-radius: var(--bd-radius-sm); cursor: pointer; transition: all 0.15s ease;">
+                <input type="radio" name="category" value="feature" ${getCategoryChecked(initialValues, 'feature')} style="accent-color: var(--bd-primary);" />
+                <span style="font-size: 0.9rem;">✨ ${escapeWidgetText(t().categoryFeature)}</span>
+              </label>
+              <label class="bd-category-option" style="flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: var(--bd-border-style); border-radius: var(--bd-radius-sm); cursor: pointer; transition: all 0.15s ease;">
+                <input type="radio" name="category" value="question" ${getCategoryChecked(initialValues, 'question')} style="accent-color: var(--bd-primary);" />
+                <span style="font-size: 0.9rem;">❓ ${escapeWidgetText(t().categoryQuestion)}</span>
+              </label>
+            </div>
+          </div>
+          `
+          }
+          <div class="bd-form-group">
+            <label class="bd-label" for="title">${escapeWidgetText(t().titleLabel)} *</label>
+            <input type="text" id="title" ${text ? 'name="title" maxlength="256"' : ''} class="bd-input" required placeholder="${escapeWidgetText(t().titlePlaceholder)}" value="${escapeHtml(initialValues?.title || '')}" />
+          </div>
+          <div class="bd-form-group">
+            <label class="bd-label" for="description">${escapeWidgetText(t().descriptionLabel)}</label>
+            <textarea id="description" ${text ? 'name="description" maxlength="16384" required' : ''} class="bd-textarea" placeholder="${escapeWidgetText(t().descriptionPlaceholder)}">${escapeHtml(initialDescription)}</textarea>
+          </div>
+          ${
+            text
+              ? `
+          <p class="bd-field-hint">${escapeWidgetText(text.plainTextOnly)}</p>
+          <div class="bd-form-group">
+            <label class="bd-label" for="category">${escapeWidgetText(text.optionalCategory)}</label>
+            <select class="bd-input" id="category" name="category">
+              <option value="">${escapeWidgetText(text.noCategory)}</option>
+              <option value="bug">${escapeWidgetText(text.categoryBug)}</option>
+              <option value="feature">${escapeWidgetText(text.categoryFeature)}</option>
+              <option value="question">${escapeWidgetText(text.categoryQuestion)}</option>
+            </select>
+          </div>
+          <p class="bd-field-error" data-role="error" role="alert" hidden></p>`
+              : `
+          ${nameFieldHtml}
+          ${emailFieldHtml}
+          <div class="bd-evidence-block">
+            <div class="bd-evidence-row">
+              ${getScreenshotFormControl(config, initialValues)}
+              ${getUploadFormControl()}
+            </div>
+            <input type="file" id="attachment-upload" accept="${ACCEPTED_UPLOAD_TYPES.join(',')}" multiple class="bd-upload-input" />
+            <div id="attachment-list" class="bd-upload-list" aria-live="polite">${
+              initialValues?.attachments.length ? '' : ''
+            }</div>
+            <p id="attachment-error" class="bd-field-error" hidden></p>
+            ${getConsoleLogsFormControl(config, initialValues)}
+          </div>
+          `
+          }
+          <div class="bd-actions">
+            ${text ? '' : `<button type="button" class="bd-btn bd-btn-secondary" data-action="cancel">${escapeWidgetText(t().cancel)}</button>`}
+            <button type="submit" class="bd-btn bd-btn-primary" id="submit-btn" ${text ? 'data-action="submit"' : ''}>${text ? escapeWidgetText(text.feedbackFormTitle) : config.screenshotMode === 'auto' ? escapeWidgetText(t().submit) : escapeWidgetText(t().continueButton)}</button>
+          </div>
+        </form>
+        ${
+          text
+            ? `<div data-role="result" hidden>
+          <p data-role="status" role="status" aria-live="polite" tabindex="-1"></p>
+          <span data-role="receipt"></span>
+          <div class="bd-actions">
+            <button class="bd-btn bd-btn-secondary" type="button" data-action="check-result" hidden></button>
+            <button class="bd-btn bd-btn-secondary" type="button" data-action="new-report" hidden></button>
+          </div>
+        </div>`
+            : ''
+        }
+      `;
+}
+
 function showFeedbackFormWithScreenshotOption(
   root: HTMLElement,
   config: WidgetConfig,
@@ -1499,53 +1747,7 @@ function showFeedbackFormWithScreenshotOption(
     const modal = createModal(
       root,
       t().feedbackFormTitle,
-      `
-        <form id="feedback-form">
-          <div class="bd-form-group">
-            <label class="bd-label">${escapeWidgetText(t().categoryLabel)}</label>
-            <div class="bd-category-selector" style="display: flex; gap: 8px; margin-top: 6px;">
-              <label class="bd-category-option" style="flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: var(--bd-border-style); border-radius: var(--bd-radius-sm); cursor: pointer; transition: all 0.15s ease;">
-                <input type="radio" name="category" value="bug" ${getCategoryChecked(initialValues, 'bug')} style="accent-color: var(--bd-primary);" />
-                <span style="font-size: 0.9rem;">🐛 ${escapeWidgetText(t().categoryBug)}</span>
-              </label>
-              <label class="bd-category-option" style="flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: var(--bd-border-style); border-radius: var(--bd-radius-sm); cursor: pointer; transition: all 0.15s ease;">
-                <input type="radio" name="category" value="feature" ${getCategoryChecked(initialValues, 'feature')} style="accent-color: var(--bd-primary);" />
-                <span style="font-size: 0.9rem;">✨ ${escapeWidgetText(t().categoryFeature)}</span>
-              </label>
-              <label class="bd-category-option" style="flex: 1; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: var(--bd-border-style); border-radius: var(--bd-radius-sm); cursor: pointer; transition: all 0.15s ease;">
-                <input type="radio" name="category" value="question" ${getCategoryChecked(initialValues, 'question')} style="accent-color: var(--bd-primary);" />
-                <span style="font-size: 0.9rem;">❓ ${escapeWidgetText(t().categoryQuestion)}</span>
-              </label>
-            </div>
-          </div>
-          <div class="bd-form-group">
-            <label class="bd-label" for="title">${escapeWidgetText(t().titleLabel)} *</label>
-            <input type="text" id="title" class="bd-input" required placeholder="${escapeWidgetText(t().titlePlaceholder)}" value="${escapeHtml(initialValues?.title || '')}" />
-          </div>
-          <div class="bd-form-group">
-            <label class="bd-label" for="description">${escapeWidgetText(t().descriptionLabel)}</label>
-            <textarea id="description" class="bd-textarea" placeholder="${escapeWidgetText(t().descriptionPlaceholder)}">${escapeHtml(initialDescription)}</textarea>
-          </div>
-          ${nameFieldHtml}
-          ${emailFieldHtml}
-          <div class="bd-evidence-block">
-            <div class="bd-evidence-row">
-              ${getScreenshotFormControl(config, initialValues)}
-              ${getUploadFormControl()}
-            </div>
-            <input type="file" id="attachment-upload" accept="${ACCEPTED_UPLOAD_TYPES.join(',')}" multiple class="bd-upload-input" />
-            <div id="attachment-list" class="bd-upload-list" aria-live="polite">${
-              initialValues?.attachments.length ? '' : ''
-            }</div>
-            <p id="attachment-error" class="bd-field-error" hidden></p>
-            ${getConsoleLogsFormControl(config, initialValues)}
-          </div>
-          <div class="bd-actions">
-            <button type="button" class="bd-btn bd-btn-secondary" data-action="cancel">${escapeWidgetText(t().cancel)}</button>
-            <button type="submit" class="bd-btn bd-btn-primary" id="submit-btn">${config.screenshotMode === 'auto' ? escapeWidgetText(t().submit) : escapeWidgetText(t().continueButton)}</button>
-          </div>
-        </form>
-      `
+      feedbackForm(config, initialDescription, nameFieldHtml, emailFieldHtml, initialValues)
     );
 
     const form = modal.querySelector('#feedback-form') as HTMLFormElement;
@@ -1563,6 +1765,21 @@ function showFeedbackFormWithScreenshotOption(
     const consoleLogsCheckbox = modal.querySelector('#send-console-logs') as HTMLInputElement;
     const closeBtn = modal.querySelector('.bd-close') as HTMLElement;
     const cancelBtn = modal.querySelector('[data-action="cancel"]') as HTMLElement;
+    if (config.session) {
+      titleInput.maxLength = 256;
+      descInput.maxLength = 65536;
+      for (const input of [titleInput, descInput])
+        input.addEventListener('input', () => input.setCustomValidity(''));
+    }
+    const submitButton = form.querySelector<HTMLButtonElement>('#submit-btn')!;
+    function setReading(busy: boolean) {
+      if (!modal.isConnected) return;
+      uploadButton.disabled = uploadInput.disabled = submitButton.disabled = busy;
+    }
+    if (config.session)
+      consoleLogsCheckbox.addEventListener('change', () => {
+        if (modal.isConnected) void config.session?.consoleConsent(consoleLogsCheckbox.checked);
+      });
     let attachments = [...(initialValues?.attachments ?? [])];
     if (nameInput)
       nameInput.value = initialValues ? (initialValues.draftName ?? '') : (prefill.name ?? '');
@@ -1590,6 +1807,8 @@ function showFeedbackFormWithScreenshotOption(
     form.addEventListener('submit', e => {
       e.preventDefault();
 
+      if (!form.isConnected || submitButton.disabled || (config.session && !uploadError.hidden))
+        return;
       // Validate required fields
       if (!titleInput.value.trim()) {
         titleInput.classList.add('bd-input--error');
@@ -1597,6 +1816,17 @@ function showFeedbackFormWithScreenshotOption(
         return;
       }
 
+      if (config.session && config.managed) {
+        const strings = managedStrings[config.managed.locale];
+        for (const input of [titleInput, descInput]) {
+          const value = input.value.trim();
+          if (value && !validField(value, input.maxLength, input === descInput)) {
+            input.setCustomValidity(strings.preparationFailed);
+            input.reportValidity();
+            return;
+          }
+        }
+      }
       // Validate name if required
       if (config.requireName && nameInput && !nameInput.value.trim()) {
         nameInput.classList.add('bd-input--error');
@@ -1618,7 +1848,7 @@ function showFeedbackFormWithScreenshotOption(
       const category = (categoryInput?.value || 'bug') as FeedbackCategory;
       const includeScreenshot =
         config.screenshotMode === 'optional' ? (screenshotCheckbox?.checked ?? false) : true;
-      if (config.screenshotMode === 'optional' && includeScreenshot) {
+      if (!config.managed && config.screenshotMode === 'optional' && includeScreenshot) {
         clearComplexScreenshotsSkipped(config.repo);
       }
 
@@ -1654,31 +1884,42 @@ function showFeedbackFormWithScreenshotOption(
 
     uploadButton.addEventListener('click', () => uploadInput.click());
     uploadInput.addEventListener('change', async () => {
+      if (uploadInput.disabled || !modal.isConnected) return;
       const files = Array.from(uploadInput.files ?? []);
       uploadInput.value = '';
       uploadError.textContent = '';
       uploadError.hidden = true;
 
+      const showError = (message: string) =>
+        showUploadError(uploadError, message, !!config.session);
       const remainingSlots = MAX_UPLOAD_FILES - attachments.length;
       if (files.length > remainingSlots) {
-        showUploadError(uploadError, t().uploadTooMany(MAX_UPLOAD_FILES));
+        showError(t().uploadTooMany(MAX_UPLOAD_FILES));
         return;
       }
 
       for (const file of files) {
-        const validationError = validateUploadFile(file);
+        const validationError =
+          config.session && file.size === 0 ? t().uploadReadError : validateUploadFile(file);
         if (validationError) {
-          showUploadError(uploadError, validationError);
+          showError(validationError);
           return;
         }
       }
 
       try {
-        const nextAttachments = await Promise.all(files.map(fileToAttachment));
+        setReading(true);
+        if (config.session && (!(await config.session.collect()) || !modal.isConnected)) return;
+        const nextAttachments = await Promise.all(
+          files.map(file => fileToAttachment(file, config.session?.signal))
+        );
+        if (!modal.isConnected) return;
         attachments = [...attachments, ...nextAttachments];
         rerenderUploads();
       } catch {
-        showUploadError(uploadError, t().uploadReadError);
+        if (modal.isConnected) showError(t().uploadReadError);
+      } finally {
+        setReading(false);
       }
     });
 
@@ -1713,9 +1954,25 @@ function validateUploadFile(file: File): string | null {
   return null;
 }
 
-function showUploadError(target: HTMLElement, message: string) {
+function showUploadError(target: HTMLElement, message: string, dismissible: boolean) {
   target.textContent = message;
   target.hidden = false;
+  if (!dismissible) return;
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.className = 'bd-btn bd-btn-secondary';
+  dismiss.textContent = t().closeDialog;
+  dismiss.addEventListener('click', () => {
+    if (!dismiss.isConnected) return;
+    target.hidden = true;
+    target.textContent = '';
+    target
+      .closest('form')
+      ?.querySelector<HTMLButtonElement>('[data-action="choose-uploads"]')
+      ?.focus();
+  });
+  target.append(' ', dismiss);
+  dismiss.focus();
 }
 
 function renderUploadList(
@@ -1762,7 +2019,7 @@ function renderUploadList(
   });
 }
 
-function fileToAttachment(file: File): Promise<FeedbackAttachment> {
+function fileToAttachment(file: File, signal?: AbortSignal): Promise<FeedbackAttachment> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.addEventListener('load', () => {
@@ -1778,6 +2035,10 @@ function fileToAttachment(file: File): Promise<FeedbackAttachment> {
       });
     });
     reader.addEventListener('error', () => reject(new Error('Could not read file.')));
+    const stop = () => reader.abort();
+    signal?.addEventListener('abort', stop);
+    reader.addEventListener('loadend', () => signal?.removeEventListener('abort', stop));
+    reader.addEventListener('abort', () => reject(new Error()));
     reader.readAsDataURL(file);
   });
 }
@@ -1812,7 +2073,7 @@ function getScreenshotFormControl(
 
   const includeScreenshot =
     initialValues?.includeScreenshot ??
-    (!isFullPageDisabled() || !hasSkippedComplexScreenshots(config.repo));
+    (!config.managed && (!isFullPageDisabled() || !hasSkippedComplexScreenshots(config.repo)));
 
   return `
     <div class="bd-screenshot-control">
@@ -1903,6 +2164,38 @@ async function submitFeedback(
   signal?: AbortSignal
 ) {
   if (signal?.aborted) return;
+  if (config.session && config.managed) {
+    const strings = managedStrings[config.managed.locale];
+    const pending = createModal(
+      root,
+      strings.feedbackFormTitle,
+      escapeWidgetText(strings.richSubmitting)
+    );
+    pending.querySelector('.bd-close')?.addEventListener('click', () => {
+      if (pending.isConnected) window.BugDrop?.close();
+    });
+    let message: string;
+    try {
+      const result = await config.session.send(
+        {
+          title: data.title,
+          sections: [
+            { label: t().categoryLabel, text: data.category },
+            ...(data.description ? [{ label: t().descriptionLabel, text: data.description }] : []),
+          ],
+          screenshot: data.screenshot,
+          attachments: data.attachments,
+        },
+        data.sendConsoleLogs
+      );
+      message = strings.delivered + ' ' + strings.receipt + ' ' + result.receiptId;
+    } catch {
+      message = config.session.message;
+    }
+    pending.remove();
+    if (!signal?.aborted) await showRichStatus(root, message);
+    return;
+  }
   // Show submitting modal with loading state
   const modal = createModal(
     root,
@@ -1958,6 +2251,29 @@ async function submitFeedback(
       await submitFeedback(root, config, data, signal);
     }
   }
+}
+
+function showRichStatus(root: HTMLElement, message: string) {
+  _isModalOpen = true;
+  const modal = createModal(
+    root,
+    t().feedbackFormTitle,
+    '<p role="status" tabindex="-1">' + escapeWidgetText(message) + '</p>'
+  );
+  modal.querySelector<HTMLElement>('[role=status]')?.focus();
+  return new Promise<void>(resolve =>
+    modal.querySelector('.bd-close')?.addEventListener(
+      'click',
+      () => {
+        if (!modal.isConnected) return;
+        modal.remove();
+        finishLegacyModalClose(root);
+        _isModalOpen = false;
+        resolve();
+      },
+      { once: true }
+    )
+  );
 }
 
 function showSubmitError(root: HTMLElement, errorMessage: string): Promise<boolean> {

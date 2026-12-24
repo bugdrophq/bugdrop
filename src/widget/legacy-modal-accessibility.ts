@@ -1,5 +1,6 @@
 type ModalState = {
   container: HTMLElement;
+  page: HTMLElement;
   owner: HTMLElement;
   opener: HTMLElement | null;
   overflow: string;
@@ -48,12 +49,17 @@ export function manageLegacyModal(container: HTMLElement, overlay: HTMLElement):
 
 function createState(container: HTMLElement): ModalState {
   const owner = topLevelOwner(container);
+  // Synchronous head installs can open before the body exists. Keep
+  // isolation and scroll restoration on the same element as parsing continues.
+  const page =
+    owner.parentElement === document.documentElement ? document.documentElement : document.body;
   const state: ModalState = {
+    page,
     container,
     owner,
     opener: deepActiveElement(),
-    overflow: document.body.style.getPropertyValue('overflow'),
-    overflowPriority: document.body.style.getPropertyPriority('overflow'),
+    overflow: page.style.getPropertyValue('overflow'),
+    overflowPriority: page.style.getPropertyPriority('overflow'),
     // A registered flow already owns the page lock while its legacy screenshot
     // chooser is open. Restoring our snapshot after the flow closes would re-lock it.
     ownsScrollLock: !document.querySelector('[data-bugdrop-flow]'),
@@ -68,11 +74,11 @@ function createState(container: HTMLElement): ModalState {
     onKeydown: event => handleKeydown(state, event),
   };
   if (!state.ownsScrollLock) flowModalStates.add(state);
-  if (state.ownsScrollLock) document.body.style.setProperty('overflow', 'hidden');
+  if (state.ownsScrollLock) page.style.setProperty('overflow', 'hidden');
   container.addEventListener('keydown', state.onKeydown);
   state.observer.observe(container, { childList: true });
-  if (container !== document.body) {
-    state.observer.observe(document.body, { childList: true });
+  if (container !== page) {
+    state.observer.observe(page, { childList: true });
   }
   return state;
 }
@@ -89,11 +95,11 @@ export function releaseLegacyModalIsolationForFlow(): void {
 
 // Explicit close must finish before a new dialog snapshots page styles and focus.
 // Internal screen transitions still use the deferred cleanup below.
-export function finishLegacyModalClose(container: HTMLElement): void {
+export function finishLegacyModalClose(container: HTMLElement, fallback?: HTMLElement): void {
   const state = modalStates.get(container);
   if (!state) return;
   state.overlays = state.overlays.filter(overlay => overlay.isConnected);
-  if (state.overlays.length === 0) finish(state, true);
+  if (state.overlays.length === 0) finish(state, true, fallback);
 }
 
 function updateBackground(state: ModalState): void {
@@ -104,8 +110,9 @@ function updateBackground(state: ModalState): void {
     state.owner = owner;
   }
   const current = state.overlays.at(-1);
-  for (const child of Array.from(document.body.children)) {
-    if (child instanceof HTMLElement && child !== state.owner) makeInert(state, child);
+  for (const child of Array.from(state.page.children)) {
+    if (child instanceof HTMLElement && child !== state.owner && child !== document.head)
+      makeInert(state, child);
   }
   for (const child of Array.from(state.container.children)) {
     if (child instanceof HTMLElement && child !== current) makeInert(state, child);
@@ -141,7 +148,11 @@ function handleKeydown(state: ModalState, event: KeyboardEvent): void {
   const first = focusable[0];
   const last = focusable.at(-1)!;
   const active = deepActiveElement();
-  if (event.shiftKey && (active === first || !dialog?.contains(active))) {
+  // A pending receipt can focus its status after the only tabbable control.
+  if (first === last) {
+    event.preventDefault();
+    first.focus();
+  } else if (event.shiftKey && (active === first || !dialog?.contains(active))) {
     event.preventDefault();
     last.focus();
   } else if (!event.shiftKey && (active === last || !dialog?.contains(active))) {
@@ -181,7 +192,7 @@ function scheduleFinish(state: ModalState): void {
   }, 0);
 }
 
-function finish(state: ModalState, restoreFocus: boolean): void {
+function finish(state: ModalState, restoreFocus: boolean, fallback?: HTMLElement): void {
   if (state.finishTimer !== null) window.clearTimeout(state.finishTimer);
   state.finishTimer = null;
   state.observer.disconnect();
@@ -191,12 +202,15 @@ function finish(state: ModalState, restoreFocus: boolean): void {
   for (const [element, wasInert] of state.inertBefore) element.inert = wasInert;
   if (state.ownsScrollLock) {
     if (state.overflow) {
-      document.body.style.setProperty('overflow', state.overflow, state.overflowPriority);
+      state.page.style.setProperty('overflow', state.overflow, state.overflowPriority);
     } else {
-      document.body.style.removeProperty('overflow');
+      state.page.style.removeProperty('overflow');
     }
   }
-  if (restoreFocus && state.opener?.isConnected && !state.opener.inert) state.opener.focus();
+  if (restoreFocus) {
+    if (state.opener?.isConnected && !state.opener.inert) state.opener.focus();
+    else fallback?.focus();
+  }
 }
 
 function deepActiveElement(): HTMLElement | null {
@@ -208,7 +222,11 @@ function deepActiveElement(): HTMLElement | null {
 function topLevelOwner(container: HTMLElement): HTMLElement {
   const root = container.getRootNode();
   let owner = root instanceof ShadowRoot ? root.host : container;
-  while (owner.parentElement && owner.parentElement !== document.body) {
+  while (
+    owner.parentElement &&
+    owner.parentElement !== document.body &&
+    owner.parentElement !== document.documentElement
+  ) {
     owner = owner.parentElement;
   }
   return owner as HTMLElement;
