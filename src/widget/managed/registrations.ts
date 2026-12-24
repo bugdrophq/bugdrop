@@ -105,42 +105,43 @@ function mount(
   install: RichInstall,
   config: Readonly<VariantConfig>,
   target: HTMLElement,
-  notify: (message: string) => void,
   options?: VariantOpenOptions
 ) {
   if (config.presentation.kind !== 'inline' || !(target instanceof HTMLElement))
     throw new TypeError('Expected an inline variant target');
   const instanceId = createRuntimeId(config.id);
+  let disposed = false;
   let active: MountedVariant | undefined;
   let session: RichSession;
-  function unmount() {
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  function clear() {
     session.close();
     active?.unmount();
     active = undefined;
+    status.remove();
   }
-  function start() {
+  async function start() {
     const current = new RichSession(install, message => {
-      unmount();
-      notify(message);
+      clear();
+      status.textContent = message;
+      target.append(status);
     });
     session = current;
-    return current
-      .start()
-      .then(() => {
-        if (current.signal.aborted) return;
-        active = mountInlineVariant({
-          instanceId,
-          config,
-          options,
-          target,
-          submit: variantSubmission(current, config),
-        });
-      })
-      .catch(() => {
-        if (current.signal.aborted) return;
-        current.close();
-        throw new Error(current.message);
+    try {
+      await current.start();
+      current.signal.throwIfAborted();
+      active = mountInlineVariant({
+        instanceId,
+        config,
+        options,
+        target,
+        submit: variantSubmission(current, config),
       });
+    } catch {
+      current.close();
+      throw new Error(current.message);
+    }
   }
   let ready = start();
   return Object.freeze({
@@ -149,11 +150,14 @@ function mount(
       return ready;
     },
     reset() {
-      if (!active) return;
-      unmount();
+      if (disposed) return;
+      clear();
       ready = start();
     },
-    unmount,
+    unmount() {
+      disposed = true;
+      clear();
+    },
   });
 }
 
@@ -167,7 +171,8 @@ export function createRichAPI(
   const variant = createVariantRegistry();
   return {
     ...shared,
-    registerFlow(input) {
+    registerFlow(raw) {
+      const input = structuredClone(raw);
       if (
         input.evidence?.submitter ||
         input.screens.some(s => s.type === 'screenshot' && s.mode === 'auto')
@@ -192,12 +197,12 @@ export function createRichAPI(
       return {
         id: config.id,
         open(options) {
+          const normalized = normalizeFlowOpenOptions(definition, options);
           if (
-            (logs && options?.initialAnswers?.[logs]) ||
-            (files && options?.initialAnswers?.[files] !== undefined)
+            (logs && normalized.initialAnswers[logs]) ||
+            (files && normalized.initialAnswers[files] !== undefined)
           )
             throw new TypeError('Evidence requires explicit user choice');
-          const normalized = normalizeFlowOpenOptions(definition, options);
           return openReport(shared, install, notify, config.id, (session, instanceId) =>
             openFlowModal(definition, normalized, {
               instanceId,
@@ -226,7 +231,7 @@ export function createRichAPI(
             })
           );
         },
-        mount: (target, options) => mount(install, config, target, notify, options),
+        mount: (target, options) => mount(install, config, target, options),
         async submit(answers, options) {
           if (options && Object.keys(options).some(key => key !== 'context'))
             throw new TypeError('Unsupported submission option');

@@ -124,7 +124,20 @@ export class RichSession {
     if (!enabled && !this.restore.length && !this.pending) return;
     this.stopLogs();
     const version = this.logVersion;
-    if (!enabled || !(await this.collect()) || version !== this.logVersion) return;
+    if (!enabled) return;
+    // A submit can freeze the log snapshot while the opt-in is waiting. The
+    // submission still verifies the policy, but must not install a late hook.
+    try {
+      await this.refresh();
+    } catch {
+      if (version === this.logVersion) this.deny();
+      return;
+    }
+    if (version !== this.logVersion || this.attempted) return;
+    if (!this.current() || Date.now() >= this.expires) {
+      this.deny();
+      return;
+    }
     for (const key of ['log', 'info', 'warn', 'error'] as const) {
       const original = console[key];
       const wrapper = (...args: unknown[]) => {
@@ -153,9 +166,18 @@ export class RichSession {
     clearTimeout(this.renewal);
     const logs = sendLogs ? [...this.logs] : undefined;
     this.stopLogs();
+    const strings = managedStrings[this.install.locale];
+    // Title-only configurations are valid. Never fill in omitted answers from
+    // unmapped fields, even when all optional sections have been omitted.
+    const sections = report.sections.length
+      ? report.sections.map(({ label, text }) => ({
+          label,
+          text: text.trim() ? text : strings.missingText,
+        }))
+      : [{ label: strings.titleLabel, text: report.title }];
     const outcome = await deliver(
       this.options,
-      { ...report, logs },
+      { ...report, sections, logs },
       this.signal,
       this.refresh,
       () => {

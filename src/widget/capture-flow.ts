@@ -179,7 +179,7 @@ async function captureChosenScreenshot(
 ): Promise<ChosenCaptureResult> {
   const screenshotChoice = await showScreenshotOptions(root, {
     allowSkip: !screenshotRequired,
-    disableViewport: !!config.session,
+    ...(config.session ? { disableViewport: true } : {}),
   });
 
   switch (screenshotChoice.kind) {

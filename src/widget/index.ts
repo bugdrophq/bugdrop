@@ -1858,16 +1858,18 @@ function showFeedbackFormWithScreenshotOption(
       uploadError.textContent = '';
       uploadError.hidden = true;
 
+      const showError = (message: string) =>
+        showUploadError(uploadError, message, !!config.session);
       const remainingSlots = MAX_UPLOAD_FILES - attachments.length;
       if (files.length > remainingSlots) {
-        showUploadError(uploadError, t().uploadTooMany(MAX_UPLOAD_FILES));
+        showError(t().uploadTooMany(MAX_UPLOAD_FILES));
         return;
       }
 
       for (const file of files) {
         const validationError = validateUploadFile(file);
         if (validationError) {
-          showUploadError(uploadError, validationError);
+          showError(validationError);
           return;
         }
       }
@@ -1881,7 +1883,7 @@ function showFeedbackFormWithScreenshotOption(
         attachments = [...attachments, ...nextAttachments];
         rerenderUploads();
       } catch {
-        showUploadError(uploadError, t().uploadReadError);
+        showError(t().uploadReadError);
       } finally {
         reading = false;
       }
@@ -1918,9 +1920,25 @@ function validateUploadFile(file: File): string | null {
   return null;
 }
 
-function showUploadError(target: HTMLElement, message: string) {
+function showUploadError(target: HTMLElement, message: string, dismissible: boolean) {
   target.textContent = message;
   target.hidden = false;
+  if (!dismissible) return;
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.className = 'bd-btn bd-btn-secondary';
+  dismiss.textContent = t().closeDialog;
+  dismiss.addEventListener('click', () => {
+    if (!dismiss.isConnected) return;
+    target.hidden = true;
+    target.textContent = '';
+    target
+      .closest('form')
+      ?.querySelector<HTMLButtonElement>('[data-action="choose-uploads"]')
+      ?.focus();
+  });
+  target.append(' ', dismiss);
+  dismiss.focus();
 }
 
 function renderUploadList(
@@ -2117,7 +2135,7 @@ async function submitFeedback(
     const pending = createModal(
       root,
       strings.feedbackFormTitle,
-      escapeWidgetText(strings.submitting)
+      escapeWidgetText(strings.richSubmitting)
     );
     pending.querySelector('.bd-close')?.addEventListener('click', () => {
       if (pending.isConnected) window.BugDrop?.close();

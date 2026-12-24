@@ -114,7 +114,7 @@ SDK with presentation disabled for that older package.
 
 ### Exercising the candidate rich contract
 
-Run `node scripts/parity/paired.mjs /path/to/widget.js /path/to/screenshots`
+Run `npm run test:parity:paired -- /path/to/widget.js /path/to/screenshots`
 with one locally built release artifact. Both modes load those bytes in isolated
 browsers. Requests go to recording substitutes with synthetic data. The runner
 also exports `paired(path, out, loader)` for an integration fixture supplying
