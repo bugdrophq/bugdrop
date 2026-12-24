@@ -18,6 +18,8 @@ const en = {
   invalidCategory: 'Select a valid category.',
   submitting: 'Sending feedback. You can return to this window later.',
   delivered: 'Feedback delivered.',
+  blocked: 'Feedback is blocked.',
+  unavailable: 'Feedback is temporarily unavailable.',
   indeterminateWithSubmission:
     'Delivery could not be confirmed. Do not send a new report. Use Check result.',
   indeterminateWithoutSubmission:
@@ -50,6 +52,8 @@ const cs: ManagedStrings = {
   invalidCategory: 'Vyberte platnou kategorii.',
   submitting: 'Odesílá se zpětná vazba. Do tohoto okna se můžete vrátit později.',
   delivered: 'Zpětná vazba byla doručena.',
+  blocked: 'Odeslání zpětné vazby je zablokováno.',
+  unavailable: 'Odeslání zpětné vazby je dočasně nedostupné.',
   indeterminateWithSubmission:
     'Doručení se nepodařilo potvrdit. Neodesílejte novou zpětnou vazbu. Použijte tlačítko Ověřit výsledek.',
   indeterminateWithoutSubmission:

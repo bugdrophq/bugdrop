@@ -17,10 +17,10 @@ export type ScreenshotChoice =
 
 export function showScreenshotOptions(
   root: HTMLElement,
-  opts?: { allowSkip?: boolean }
+  opts?: { allowSkip?: boolean; disableViewport?: boolean }
 ): Promise<ScreenshotChoice> {
   const fullPageDisabled = isFullPageDisabled();
-  const nativeViewportAvailable = canCaptureViewportNatively();
+  const nativeViewportAvailable = !opts?.disableViewport && canCaptureViewportNatively();
   const allowSkip = opts?.allowSkip !== false;
 
   let redactionNote = '';

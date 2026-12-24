@@ -41,6 +41,14 @@ export function widgetSurface(load = read) {
   for (const name of ['public-api', 'variants/public-types', 'flows/public-types'])
     contract[name] = declarations(root + name + '.d.ts', undefined, load);
   for (const [name, names] of Object.entries({
+    'managed/rich-api': [
+      'ReportConsent',
+      'SessionProvider',
+      'Receipt',
+      'RichOutcome',
+      'OpenedReport',
+      'RichWidgetAPI',
+    ],
     'managed/ui': ['ManagedWidgetAPI'],
     'managed/protocol': ['Feedback', 'Binding', 'TokenProvider', 'Outcome', 'ErrorCode', 'errors'],
     'managed/presentation-types': ['BugDropPresentation'],

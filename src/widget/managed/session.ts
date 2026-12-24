@@ -1,0 +1,174 @@
+import { redactConsoleLogMessage } from '../console-log-redaction';
+import { createRecoveryGuard } from './recovery';
+import { discover, deliver, type RichOptions, type Failure } from './rich-transport';
+import type { Report } from './report';
+import { managedStrings, type ManagedLocale } from './strings';
+
+export type RichInstall = Omit<RichOptions, 'guard'> & { locale: ManagedLocale };
+export class RichSession {
+  private readonly controller = new AbortController();
+  readonly signal = this.controller.signal;
+  private readonly options: RichOptions;
+  private readonly principal: AbortSignal | null;
+  private expires = 0;
+  private revision = 0;
+  private renewal?: ReturnType<typeof setTimeout>;
+  private timer?: ReturnType<typeof setTimeout>;
+  private pending?: Promise<number>;
+  private attempted = false;
+  private logs: string[] = [];
+  private restore: (() => void)[] = [];
+  private logVersion = 0;
+  private failure: Failure = 'blocked';
+  constructor(
+    private readonly install: RichInstall,
+    private readonly invalidate: (message: string) => void
+  ) {
+    this.options = {
+      ...install,
+      guard: createRecoveryGuard(
+        install.applicationId,
+        new URL('/v1/submissions', install.endpoint).href
+      ),
+    };
+    this.principal = install.session()?.signal ?? null;
+    this.principal?.addEventListener('abort', this.deny, { signal: this.signal });
+    window.addEventListener('pagehide', this.deny, { signal: this.signal });
+    document.addEventListener('visibilitychange', this.deny, { signal: this.signal });
+  }
+  get status() {
+    return this.failure === 'indeterminateWithoutSubmission' ? 'unresolved' : this.failure;
+  }
+  get message() {
+    return managedStrings[this.install.locale][this.failure];
+  }
+  private deny = () => {
+    if (this.signal.aborted) return;
+    this.close();
+    this.invalidate(this.message);
+  };
+  close() {
+    clearTimeout(this.renewal);
+    clearTimeout(this.timer);
+    this.stopLogs();
+    this.controller.abort();
+  }
+  private current() {
+    return (
+      !this.signal.aborted &&
+      !document.hidden &&
+      this.principal &&
+      !this.principal.aborted &&
+      this.principal === this.install.session()?.signal
+    );
+  }
+  async start() {
+    if (!this.current()) throw new Error(this.message);
+    if (this.options.guard.isBlocked()) {
+      this.failure = 'indeterminateWithoutSubmission';
+      throw new Error(this.message);
+    }
+    return this.refresh();
+  }
+  private refresh = () => {
+    this.pending ??= this.check().finally(() => {
+      this.pending = undefined;
+    });
+    return this.pending;
+  };
+  private async check() {
+    if (!this.current() || (this.expires && Date.now() >= this.expires))
+      throw new Error(this.message);
+    const policy = await discover(this.options, this.signal).catch(() => {
+      this.failure = 'unavailable';
+      return null;
+    });
+    if (
+      !policy ||
+      !this.current() ||
+      (this.revision && this.revision !== policy.revision) ||
+      (this.expires && Date.now() >= this.expires) ||
+      Date.now() >= policy.expiresAt
+    )
+      throw new Error(this.message);
+    this.revision = policy.revision;
+    this.expires = policy.expiresAt;
+    clearTimeout(this.timer);
+    const remaining = this.expires - Date.now();
+    this.timer = setTimeout(this.deny, Math.max(0, remaining));
+    clearTimeout(this.renewal);
+    // Keep an open draft usable while each short lease is still valid.
+    if (!this.attempted && remaining > 2000)
+      this.renewal = setTimeout(
+        () => void this.refresh().catch(this.deny),
+        remaining - Math.min(9000, remaining / 2)
+      );
+    return this.revision;
+  }
+  async collect() {
+    try {
+      await this.refresh();
+      if (this.current() && Date.now() < this.expires && !this.attempted) return true;
+    } catch {
+      /* Close the active surface on denial. */
+    }
+    this.deny();
+    return false;
+  }
+  private stopLogs() {
+    ++this.logVersion;
+    for (const restore of this.restore.splice(0)) restore();
+    this.logs = [];
+  }
+  async consoleConsent(enabled: boolean) {
+    if (!enabled && !this.restore.length && !this.pending) return;
+    this.stopLogs();
+    const version = this.logVersion;
+    if (!enabled || !(await this.collect()) || version !== this.logVersion) return;
+    for (const key of ['log', 'info', 'warn', 'error'] as const) {
+      const original = console[key];
+      const wrapper = (...args: unknown[]) => {
+        original.apply(console, args);
+        if (version !== this.logVersion) return;
+        if (!this.current() || Date.now() >= this.expires) {
+          this.deny();
+          return;
+        }
+        // No object serialization, stack, source URL or pre-consent history.
+        const message = redactConsoleLogMessage(
+          args.filter(arg => typeof arg === 'string').join(' ')
+        ).slice(0, 1000);
+        if (message.trim()) this.logs.push(message);
+        while (this.logs.length > 50 || this.logs.join('').length > 12000) this.logs.shift();
+      };
+      console[key] = wrapper;
+      this.restore.push(() => {
+        if (console[key] === wrapper) console[key] = original;
+      });
+    }
+  }
+  async send(report: Report, sendLogs = false) {
+    if (this.attempted || this.signal.aborted) throw new Error(this.message);
+    this.attempted = true;
+    clearTimeout(this.renewal);
+    const logs = sendLogs ? [...this.logs] : undefined;
+    this.stopLogs();
+    const outcome = await deliver(
+      this.options,
+      { ...report, logs },
+      this.signal,
+      this.refresh,
+      () => {
+        this.failure = 'indeterminateWithoutSubmission';
+        clearTimeout(this.timer);
+      }
+    ).catch(() => this.failure);
+    if (typeof outcome === 'string') {
+      this.failure = outcome;
+      this.deny();
+      throw new Error(this.message);
+    }
+    this.close();
+    return outcome;
+  }
+}

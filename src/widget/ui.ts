@@ -501,6 +501,8 @@ export function injectStyles(shadow: ShadowRoot, config: WidgetConfig) {
     }
 
     .bd-modal--annotator {
+      /* The fixed overlay can be smaller than viewport units under host CSS zoom. */
+      max-height: min(90vh, 100%);
       width: min(96vw, 1100px);
       max-width: 1100px;
       position: relative;
@@ -1447,7 +1449,7 @@ export function injectStyles(shadow: ShadowRoot, config: WidgetConfig) {
         width: 100%;
         max-width: 100%;
         height: 100dvh;
-        max-height: 100dvh;
+        max-height: min(100dvh, 100%);
         border-radius: 0;
         padding-left: env(safe-area-inset-left, 0px);
         padding-right: env(safe-area-inset-right, 0px);

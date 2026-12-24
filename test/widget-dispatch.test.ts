@@ -16,10 +16,11 @@ const classic = {
   font: 'system-ui',
 };
 
-async function load(data: Record<string, string>) {
+async function load(data: Record<string, string>, acknowledge = false) {
   const script = document.createElement('script');
   script.src = 'https://widget.example.com/proxy/widget.js';
   Object.assign(script.dataset, data);
+  if (acknowledge) script.addEventListener('bugdrop:rich-ready', event => event.preventDefault());
   vi.spyOn(document, 'currentScript', 'get').mockReturnValue(script);
   vi.resetModules();
   await import('../src/widget/index');
@@ -210,4 +211,57 @@ it('keeps the V1 launcher and overlay above high-stacking page content', async (
   const root = document.querySelector('#bugdrop-managed-host')!.shadowRoot!;
   expect(root.querySelector<HTMLElement>('.bd-trigger')!.style.zIndex).toBe('2147483646');
   expect(root.querySelector<HTMLElement>('.bd-overlay')!.style.zIndex).toBe('2147483647');
+});
+
+const rich = {
+  ...managed,
+  applicationId: '40000000-0000-4000-8000-000000000001',
+  contractVersion: '2',
+  sessionProvider: 'fixtureSession',
+};
+
+it('requires synchronous rich acknowledgment and separate live report consent', async () => {
+  const signal = new AbortController().signal;
+  const session = vi.fn(() => ({ signal, reportConsent: false }));
+  vi.stubGlobal('fixtureSession', session);
+  vi.stubGlobal('navigator', { locks: {} });
+  await load(rich);
+  expect(window.BugDrop).toBeUndefined();
+  await load(rich, true);
+  expect(window.BugDrop?.registerFlow).toBeTypeOf('function');
+  expect(session).not.toHaveBeenCalled();
+  window.BugDrop!.open();
+  await vi.waitFor(() => expect(session).toHaveBeenCalled());
+  expect(network).not.toHaveBeenCalled();
+  expect(provider).not.toHaveBeenCalled();
+  expect(capture).not.toHaveBeenCalled();
+  expect(
+    document.querySelector('#bugdrop-managed-host')!.shadowRoot!.querySelector('input')
+  ).toBeNull();
+});
+it('only performs credential-free discovery at the script origin before opening rich fields', async () => {
+  const signal = new AbortController().signal;
+  vi.stubGlobal('fixtureSession', () => ({ signal, reportConsent: true }));
+  vi.stubGlobal('navigator', { locks: {} });
+  network.mockResolvedValueOnce(new Response('', { status: 403 }));
+  await load(rich, true);
+  expect(window.BugDrop?.registerVariant).toBeTypeOf('function');
+  expect(network).not.toHaveBeenCalled();
+  window.BugDrop!.open();
+  await vi.waitFor(() => expect(network).toHaveBeenCalledOnce());
+  expect(network).toHaveBeenCalledWith(
+    'https://widget.example.com/v1/rich-reports/' + rich.applicationId + '/policy',
+    expect.objectContaining({
+      method: 'GET',
+      credentials: 'omit',
+      redirect: 'error',
+      cache: 'no-store',
+      headers: { 'X-BugDrop-Challenge': expect.any(String) },
+    })
+  );
+  expect(provider).not.toHaveBeenCalled();
+  expect(capture).not.toHaveBeenCalled();
+  expect(
+    document.querySelector('#bugdrop-managed-host')!.shadowRoot!.querySelector('input')
+  ).toBeNull();
 });

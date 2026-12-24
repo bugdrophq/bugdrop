@@ -1,13 +1,22 @@
 {
   "schemaVersion": 26,
-  "description": "Use the public renderer for V1 text submissions and include every shipped widget adapter in the public source fingerprint. Sorted path + NUL + bytes + NUL.",
-  "fileCount": 173,
-  "sha256": "d0b3c7eadab6a83e7d5907cd0c2ec89b2c61411fb98980a950cbdbe07f502f94",
+  "description": "Share the public renderer with V1 and explicitly negotiated rich submissions and include every shipped widget adapter in the public source fingerprint. Sorted path + NUL + bytes + NUL.",
+  "fileCount": 179,
+  "sha256": "a1b47ca0ccb52401b6836636cff78a3c93a190d439fb59d1ca1377b6ab794ac2",
   "approvedDelta": {
     "previousBaseline": "current-public-baseline.v25.json",
     "previousSha256": "b7e04c89f75ec144583f94cf9438f5ad917a459c0da8150ad63f084b8e5251b9",
     "baseCommit": "8f19ba0e78631acc65b61ff515ef4932c55fd506",
     "changedPublicSources": [
+      "src/widget/capture-flow.ts",
+      "src/widget/capture-loading.ts",
+      "src/widget/delivery.ts",
+      "src/widget/flows/extra-fields.ts",
+      "src/widget/flows/form-screen.ts",
+      "src/widget/flows/issue-draft.ts",
+      "src/widget/flows/manager.ts",
+      "src/widget/flows/modal-view.ts",
+      "src/widget/flows/modal.ts",
       "src/widget/index.ts",
       "src/widget/legacy-modal-accessibility.ts",
       "src/widget/managed/index.ts",
@@ -16,12 +25,22 @@
       "src/widget/managed/protocol.ts",
       "src/widget/managed/receipt.ts",
       "src/widget/managed/recovery.ts",
+      "src/widget/managed/registrations.ts",
+      "src/widget/managed/report.ts",
+      "src/widget/managed/rich-api.ts",
+      "src/widget/managed/rich-transport.ts",
+      "src/widget/managed/session.ts",
       "src/widget/managed/strings.ts",
       "src/widget/managed/transport.ts",
       "src/widget/managed/ui.ts",
       "src/widget/public-api.d.ts",
-      "src/widget/ui.ts"
+      "src/widget/screenshot-options.ts",
+      "src/widget/ui.ts",
+      "src/widget/variants/form.ts",
+      "src/widget/variants/manager.ts",
+      "src/widget/variants/presentations/inline.ts",
+      "src/widget/variants/presentations/modal.ts"
     ],
-    "reason": "Use the public renderer for V1 text submissions and include every shipped widget adapter in the public source fingerprint."
+    "reason": "Share the public renderer with V1 and explicitly negotiated rich submissions and include every shipped widget adapter in the public source fingerprint."
   }
 }

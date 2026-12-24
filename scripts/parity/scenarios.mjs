@@ -3,6 +3,14 @@ const managed = 'test/managed-widget-browser/entry-points.spec.ts#';
 const defaults = 'e2e/default-flow-compatibility.spec.ts#';
 export const rules = [
   [
+    'integration-only',
+    'Widget',
+    'Only contract 2 with a synchronously acknowledged rich-v1 loader accepts an abortable opt-in. Released loaders remain on V1.',
+    'managed/rich-api sessionProvider bugdrop:rich-ready',
+    'test/widget-dispatch.test.ts#only performs credential-free discovery at the script origin before opening rich fields',
+    'test/widget-dispatch.test.ts#requires synchronous rich acknowledgment and separate live report consent',
+  ],
+  [
     'legacy',
     'Widget',
     'Classic discards dismissed drafts. Managed v1 retains unsent text',

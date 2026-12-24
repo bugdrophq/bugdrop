@@ -1,3 +1,4 @@
+import type { RichSession } from '../managed/session';
 import { normalizeVariantAnswers, VariantAnswerError } from '../variants/answer-validation';
 import { createFieldController } from '../variants/fields';
 import type { FieldController } from '../variants/fields/types';
@@ -22,7 +23,9 @@ export function createFlowFormScreen(
   instanceId: string,
   answers: Readonly<Record<string, unknown>>,
   submitterPaths?: Readonly<{ name?: string; email?: string }>,
-  context: Readonly<Record<string, FlowScalar>> = {}
+  context: Readonly<Record<string, FlowScalar>> = {},
+  session?: RichSession,
+  logsPath?: string
 ): FlowFormController {
   const formFields = formConfig.fields.map(field => {
     if (field.type !== 'shortText' && field.type !== 'longText') return field;
@@ -42,7 +45,7 @@ export function createFlowFormScreen(
   fields.className = 'bdv-fields';
   section.appendChild(fields);
   const controllers = formFields.map(field =>
-    createController(field, formConfig.id, instanceId, answers, context)
+    createController(field, formConfig.id, instanceId, answers, context, session, logsPath)
   );
   for (const controller of controllers) fields.appendChild(controller.element);
 
@@ -99,13 +102,22 @@ function createController(
   formId: string,
   instanceId: string,
   answers: Readonly<Record<string, unknown>>,
-  context: Readonly<Record<string, FlowScalar>>
+  context: Readonly<Record<string, FlowScalar>>,
+  session?: RichSession,
+  logsPath?: string
 ): Controller {
   if (field.type === 'checkbox') {
-    return createCheckboxController(field, formId, instanceId, answers);
+    const controller = createCheckboxController(field, formId, instanceId, answers);
+    if (session && logsPath === formId + '.' + field.id) {
+      const input = controller.element.querySelector('input')!;
+      input.addEventListener('change', () => {
+        if (input.isConnected) void session.consoleConsent(input.checked);
+      });
+    }
+    return controller;
   }
   if (field.type === 'attachments') {
-    return createAttachmentsController(field, formId, instanceId, answers);
+    return createAttachmentsController(field, formId, instanceId, answers, session);
   }
   const controller = createFieldController(field, instanceId);
   let defaultValue = '';

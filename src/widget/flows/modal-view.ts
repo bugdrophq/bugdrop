@@ -1,4 +1,4 @@
-import type { SubmissionResult } from '../variants/public-types';
+import type { Delivery } from '../delivery';
 import type { FlowDefinition } from './definition';
 import type { FlowRoute } from './runtime';
 import type { FlowSubmitAction, ScreenshotScreen } from './public-types';
@@ -117,14 +117,14 @@ export function createErrorSurface(
 
 export function createSuccessSurface(
   definition: FlowDefinition,
-  submission: SubmissionResult,
+  submission: Delivery,
   close: () => void
 ): HTMLElement {
   const surface = createStatusSurface(
     definition.config.content?.successTitle ?? 'Thanks for your feedback!',
     definition.config.content?.successMessage ?? 'Your response was submitted.'
   );
-  if (submission.isPublic) {
+  if ('issueUrl' in submission && submission.isPublic) {
     const link = document.createElement('a');
     link.className = 'bdv-success-link';
     link.href = submission.issueUrl;

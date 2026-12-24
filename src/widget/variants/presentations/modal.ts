@@ -3,7 +3,6 @@ import { createRuntimeId, createVariantForm } from '../form';
 import { closeActiveVariantModal, setActiveVariantModal } from '../modal-coordinator';
 import type {
   OpenedVariant,
-  SubmissionResult,
   VariantConfig,
   VariantOpenOptions,
   VariantOutcome,
@@ -11,23 +10,26 @@ import type {
 import { createStyledVariantRoot } from '../styles';
 import { installRadixDialogCompatibility } from '../../radix-compat';
 
-interface ModalOpenInput {
+import type { Delivery, Opened, Outcome } from '../../delivery';
+interface ModalOpenInput<R extends Delivery> {
+  onClose?(): void;
+  instanceId?: string;
   config: Readonly<VariantConfig>;
   options?: VariantOpenOptions;
   submit(
     answers: Record<string, unknown>,
     options: { context?: VariantOpenOptions['context']; submissionId?: string }
-  ): Promise<SubmissionResult>;
+  ): Promise<R>;
 }
 
-export function openModalVariant(input: ModalOpenInput): OpenedVariant {
+export function openModalVariant<R extends Delivery>(input: ModalOpenInput<R>): Opened<R> {
   if (input.config.presentation.kind !== 'modal') {
     throw new TypeError('BugDrop open() requires a modal variant');
   }
   assertKnownVariantAnswerKeys(input.config.fields, input.options?.initialAnswers ?? {});
   closeActiveVariantModal();
 
-  const instanceId = createRuntimeId(input.config.id);
+  const instanceId = input.instanceId ?? createRuntimeId(input.config.id);
   const previousFocus =
     document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const previousOverflow = document.body.style.getPropertyValue('overflow');
@@ -42,14 +44,14 @@ export function openModalVariant(input: ModalOpenInput): OpenedVariant {
   overlay.className = 'bdv-overlay';
   styled.root.appendChild(overlay);
 
-  let resolveOutcome!: (outcome: VariantOutcome) => void;
-  const result = new Promise<VariantOutcome>(resolve => {
+  let resolveOutcome!: (outcome: Outcome<R>) => void;
+  const result = new Promise<Outcome<R>>(resolve => {
     resolveOutcome = resolve;
   });
   let settled = false;
   let closed = false;
   let unregisterActive = () => {};
-  const settle = (outcome: VariantOutcome) => {
+  const settle = (outcome: Outcome<R>) => {
     if (settled) return;
     settled = true;
     resolveOutcome(outcome);
@@ -61,6 +63,7 @@ export function openModalVariant(input: ModalOpenInput): OpenedVariant {
     unregisterActive();
     shadow.removeEventListener('keydown', handleKeydown);
     overlay.removeEventListener('pointerdown', handleBackdropPointerDown);
+    input.onClose?.();
     form.dispose();
     disposeRadix();
     styled.dispose();

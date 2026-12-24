@@ -112,6 +112,36 @@ against a pinned Widget revision. Update those pins through reviewed PRs when
 qualifying a new counterpart. Widget CI also exercises the previous supported
 SDK with presentation disabled for that older package.
 
+### Exercising the candidate rich contract
+
+Run `node scripts/parity/paired.mjs /path/to/widget.js /path/to/screenshots`
+with one locally built release artifact. Both modes load those bytes in isolated
+browsers. Requests go to recording substitutes with synthetic data. The runner
+also exports `paired(path, out, loader)` for an integration fixture supplying
+the same host controls. Released packages keep their existing V1 handshake and
+default URL. The paired rich fixture emulates a future loader.
+
+Contract 2 requires a UUID application ID, the existing binding provider and a
+separate `data-session-provider` callback. The initiating loader must acknowledge
+the cancelable `bugdrop:rich-ready` event on its own script synchronously with
+`preventDefault()` for detail `rich-v1`. Check the presentation acknowledgment
+separately when passing presentation options. The synchronous host callback
+returns null until the signed-in user explicitly consents to reporting. It then
+returns `{ reportConsent: true, signal }` with the same live AbortSignal for that
+session. Abort on sign-out, account changes, consent withdrawal or teardown.
+The Widget checks the session and requests fresh policy before opening a form
+and before collecting evidence. Hidden pages discard the draft. Reopen with
+fresh consent and policy. Files, screenshots and console capture require
+separate user choices. Console capture includes only strings logged while
+enabled. Automatic and native screen sharing, identity mapping, prefilled
+evidence, client-selected IDs and Issue links are unavailable in this profile.
+
+Use the scoped types in `src/widget/managed/rich-api.ts` for this handshake.
+A mounted inline form exposes a new `ready` promise after reset. Await it before
+interaction. A rich result is an opaque receipt or a generic failure. An
+unresolved send blocks replacement submissions, including across reloads.
+There is no automatic retry, protocol fallback or hosted enablement.
+
 ### Checking unused code
 
 Run `npm run knip` for the full project and `npm run knip:production` for

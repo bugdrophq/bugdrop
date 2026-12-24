@@ -1,5 +1,13 @@
-import { bootstrapManagedWidget, requestsManaged, publishManaged } from './managed';
-import { bindTextSubmission, type TextSubmission } from './managed/receipt';
+import {
+  bootstrapManagedWidget,
+  requestsManaged,
+  publishManaged,
+  type ManagedInstall,
+} from './managed';
+import { bindTextSubmission } from './managed/receipt';
+import { createRichAPI } from './managed/registrations';
+import type { FlowModalPorts } from './flows/modal';
+import { RichSession } from './managed/session';
 import type { ManagedWidgetAPI } from './managed/ui';
 import { managedStrings, type ManagedStrings } from './managed/strings';
 import { postFeedback } from './classic-delivery';
@@ -77,7 +85,8 @@ type FeedbackAttachment = {
 };
 
 interface WidgetConfig {
-  textSubmission?: TextSubmission;
+  managed?: ManagedInstall;
+  session?: RichSession;
   repo: string;
   apiUrl: string;
   authTokenProvider?: BugDropAuthTokenProvider;
@@ -405,12 +414,12 @@ export function bootstrapWidget() {
     document.querySelector('script[src*="bugdrop"][src*="widget"]')) as HTMLScriptElement;
   if (!(script instanceof HTMLScriptElement)) return;
   if (requestsManaged(script)) {
-    const textSubmission = bootstrapManagedWidget();
-    if (!textSubmission) return;
-    const { locale, theme, position, accent, buttonVisible } = textSubmission;
+    const managed = bootstrapManagedWidget();
+    if (!managed) return;
+    const { locale, theme, position, accent, buttonVisible } = managed;
     setLocale(locale, 'formal');
     initWidget({
-      textSubmission,
+      managed,
       locale,
       theme,
       position,
@@ -665,7 +674,7 @@ function getTriggerPositionKey(config: WidgetConfig): string {
 }
 
 function getStoredTriggerTop(config: WidgetConfig): number | null {
-  if (config.textSubmission) return null;
+  if (config.managed) return null;
   try {
     const raw = localStorage.getItem(getTriggerPositionKey(config));
     if (!raw) return null;
@@ -678,7 +687,7 @@ function getStoredTriggerTop(config: WidgetConfig): number | null {
 }
 
 function saveTriggerTop(config: WidgetConfig, top: number): void {
-  if (config.textSubmission) return;
+  if (config.managed) return;
   try {
     localStorage.setItem(getTriggerPositionKey(config), String(Math.round(top)));
   } catch {
@@ -881,7 +890,7 @@ function initWidget(config: WidgetConfig) {
 
   // If button is not dismissible, clear any stale dismissed state from localStorage
   // This ensures the button shows on non-dismissible pages even after visiting dismissible ones
-  if (!config.textSubmission && !config.buttonDismissible) {
+  if (!config.managed && !config.buttonDismissible) {
     try {
       localStorage.removeItem(BUGDROP_DISMISSED_KEY);
     } catch {
@@ -891,8 +900,11 @@ function initWidget(config: WidgetConfig) {
 
   // Create Shadow DOM for style isolation
   const host = document.createElement('div');
-  host.id = config.textSubmission ? 'bugdrop-managed-host' : 'bugdrop-host';
-  if (config.textSubmission) host.lang = config.locale;
+  host.id = config.managed ? 'bugdrop-managed-host' : 'bugdrop-host';
+  if (config.managed) {
+    host.lang = config.locale;
+    host.dataset.bugdropOwned = '';
+  }
   host.style.pointerEvents = 'auto';
   (document.body ?? document.documentElement).appendChild(host);
 
@@ -911,9 +923,9 @@ function initWidget(config: WidgetConfig) {
 
   // Inject styles and create root wrapper
   const root = injectStyles(shadow, config);
-  if (config.textSubmission) {
-    root.style.setProperty('--bd-primary-text', config.textSubmission.accent?.foreground ?? '#fff');
-    if (config.textSubmission.accent) root.classList.add('bd-custom-accent');
+  if (config.managed) {
+    root.style.setProperty('--bd-primary-text', config.managed.accent?.foreground ?? '#fff');
+    if (config.managed.accent) root.classList.add('bd-custom-accent');
   }
   _widgetRoot = root;
 
@@ -946,7 +958,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
   let variantManager: VariantManager | undefined;
   let flowManager: FlowManager | undefined;
 
-  const text = config.textSubmission;
+  const text = config.managed && !('rich' in config.managed) ? config.managed : undefined;
   let retained: HTMLElement | undefined;
   let focusText: (() => void) | undefined;
   const shared: ManagedWidgetAPI = {
@@ -1010,7 +1022,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
     show: () => {
       // Clear dismissed state when explicitly called
       try {
-        if (!text) localStorage.removeItem(BUGDROP_DISMISSED_KEY);
+        if (!config.managed) localStorage.removeItem(BUGDROP_DISMISSED_KEY);
       } catch {
         // localStorage may be blocked
       }
@@ -1027,7 +1039,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
         window.requestAnimationFrame(() => {
           if (_triggerButton) reclampVisibleTriggerPosition(_triggerButton, config);
         });
-      } else if (config.showButton || text) {
+      } else if (config.showButton || config.managed) {
         // Recreate button if it was removed
         createTriggerButton(root, config);
       }
@@ -1073,6 +1085,34 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
     publishManaged(window, shared);
     return;
   }
+  const captureFor =
+    (session?: RichSession): FlowModalPorts['capture'] =>
+    async (screen, includeScreenshot, signal, view) => {
+      const captureView = createFlowCaptureView(view, config);
+      try {
+        return await runScreenshotCaptureFlow(
+          captureView.root,
+          { ...config, session, screenshotMode: screen.mode },
+          includeScreenshot,
+          () => {},
+          signal
+        );
+      } finally {
+        captureView.dispose();
+      }
+    };
+  if (config.managed && 'rich' in config.managed) {
+    publishManaged(
+      window,
+      createRichAPI(
+        shared,
+        config.managed.rich,
+        captureFor,
+        message => void showRichStatus(root, message)
+      )
+    );
+    return;
+  }
   const classic: BugDropPublicAPI = {
     ...shared,
     // The sidecar is created only on the first registration. Legacy-only pages
@@ -1101,20 +1141,7 @@ function exposeBugDropAPI(root: HTMLElement, config: WidgetConfig) {
         },
         {
           preflight: () => checkInstallation(config),
-          capture: async (screen, includeScreenshot, signal, view) => {
-            const captureView = createFlowCaptureView(view, config);
-            try {
-              return await runScreenshotCaptureFlow(
-                captureView.root,
-                { ...config, screenshotMode: screen.mode },
-                includeScreenshot,
-                () => {},
-                signal
-              );
-            } finally {
-              captureView.dispose();
-            }
-          },
+          capture: captureFor(),
         },
         { isLegacyModalOpen: () => _isModalOpen }
       );
@@ -1139,8 +1166,8 @@ function createTriggerButton(root: HTMLElement, config: WidgetConfig, isRestorin
       : t().triggerAriaLabel
   );
 
-  if (config.textSubmission) {
-    trigger.style.zIndex = '2147483646';
+  if (config.managed) {
+    if (!('rich' in config.managed)) trigger.style.zIndex = '2147483646';
     trigger.setAttribute('data-action', 'open');
     trigger.setAttribute('aria-label', t().triggerLabel);
   }
@@ -1192,7 +1219,7 @@ function createTriggerButton(root: HTMLElement, config: WidgetConfig, isRestorin
       _triggerDragMoved = false;
       return;
     }
-    if (config.textSubmission) {
+    if (config.managed) {
       if (trigger.isConnected) window.BugDrop?.open();
     } else openFeedbackFlow(root, config);
   });
@@ -1215,6 +1242,29 @@ async function openFeedbackFlow(
   _activeDefaultJourneyController = controller;
   const { signal } = controller;
 
+  if (config.managed && 'rich' in config.managed) {
+    const session = new RichSession(config.managed.rich, message => {
+      if (signal.aborted) return;
+      window.BugDrop?.close();
+      showRichStatus(root, message);
+    });
+    signal.addEventListener('abort', () => session.close(), { once: true });
+    try {
+      await session.start();
+      if (!signal.aborted)
+        await runPrivateDefaultJourney(root, { ...config, session }, opts, signal);
+    } catch {
+      session.close();
+      if (!signal.aborted) await showRichStatus(root, session.message);
+    } finally {
+      session.close();
+      if (_activeDefaultJourneyController === controller) {
+        _activeDefaultJourneyController = null;
+        _isModalOpen = false;
+      }
+    }
+    return;
+  }
   const testRuntime = __BUGDROP_ENABLE_TEST_HOOKS__ ? requestedDefaultJourney() : undefined;
   const useFlowRuntime =
     testRuntime === 'private' ||
@@ -1337,7 +1387,7 @@ async function runPrivateDefaultJourney(
     welcome: config.welcome,
     screenshotMode: config.screenshotMode,
     skipWelcome: Boolean(opts?.skipWelcome),
-    hasSeenWelcome: hasSeenWelcome(config.repo),
+    hasSeenWelcome: config.managed ? true : hasSeenWelcome(config.repo),
     showName: config.showName,
     requireName: config.requireName,
     showEmail: config.showEmail,
@@ -1357,11 +1407,13 @@ async function runPrivateDefaultJourney(
     definition,
     {
       preflight: recipe =>
-        checkInstallation(config, {
-          repo: recipe.repo,
-          apiUrl: recipe.apiUrl,
-          authTokenProvider: recipe.authTokenProvider,
-        }),
+        config.session
+          ? Promise.resolve({ status: 'installed' as const })
+          : checkInstallation(config, {
+              repo: recipe.repo,
+              apiUrl: recipe.apiUrl,
+              authTokenProvider: recipe.authTokenProvider,
+            }),
       showPreflightFailure: result =>
         showInstallPrompt(
           root,
@@ -1399,7 +1451,9 @@ async function runPrivateDefaultJourney(
           root,
           captureConfig,
           details.includeScreenshot,
-          () => rememberComplexScreenshotSkip(captureConfig, details),
+          () => {
+            if (!config.managed) rememberComplexScreenshotSkip(captureConfig, details);
+          },
           signal
         );
         return { ...result, returnToDetails: result.returnToForm };
@@ -1701,6 +1755,11 @@ function showFeedbackFormWithScreenshotOption(
     const consoleLogsCheckbox = modal.querySelector('#send-console-logs') as HTMLInputElement;
     const closeBtn = modal.querySelector('.bd-close') as HTMLElement;
     const cancelBtn = modal.querySelector('[data-action="cancel"]') as HTMLElement;
+    let reading = false;
+    if (config.session)
+      consoleLogsCheckbox.addEventListener('change', () => {
+        if (modal.isConnected) void config.session?.consoleConsent(consoleLogsCheckbox.checked);
+      });
     let attachments = [...(initialValues?.attachments ?? [])];
     if (nameInput)
       nameInput.value = initialValues ? (initialValues.draftName ?? '') : (prefill.name ?? '');
@@ -1728,6 +1787,7 @@ function showFeedbackFormWithScreenshotOption(
     form.addEventListener('submit', e => {
       e.preventDefault();
 
+      if (config.session && (!form.isConnected || reading || !uploadError.hidden)) return;
       // Validate required fields
       if (!titleInput.value.trim()) {
         titleInput.classList.add('bd-input--error');
@@ -1756,7 +1816,7 @@ function showFeedbackFormWithScreenshotOption(
       const category = (categoryInput?.value || 'bug') as FeedbackCategory;
       const includeScreenshot =
         config.screenshotMode === 'optional' ? (screenshotCheckbox?.checked ?? false) : true;
-      if (config.screenshotMode === 'optional' && includeScreenshot) {
+      if (!config.managed && config.screenshotMode === 'optional' && includeScreenshot) {
         clearComplexScreenshotsSkipped(config.repo);
       }
 
@@ -1792,6 +1852,7 @@ function showFeedbackFormWithScreenshotOption(
 
     uploadButton.addEventListener('click', () => uploadInput.click());
     uploadInput.addEventListener('change', async () => {
+      if (config.session && (reading || !modal.isConnected)) return;
       const files = Array.from(uploadInput.files ?? []);
       uploadInput.value = '';
       uploadError.textContent = '';
@@ -1812,11 +1873,17 @@ function showFeedbackFormWithScreenshotOption(
       }
 
       try {
-        const nextAttachments = await Promise.all(files.map(fileToAttachment));
+        reading = true;
+        if (config.session && (!(await config.session.collect()) || !modal.isConnected)) return;
+        const nextAttachments = await Promise.all(
+          files.map(file => fileToAttachment(file, config.session?.signal))
+        );
         attachments = [...attachments, ...nextAttachments];
         rerenderUploads();
       } catch {
         showUploadError(uploadError, t().uploadReadError);
+      } finally {
+        reading = false;
       }
     });
 
@@ -1900,7 +1967,7 @@ function renderUploadList(
   });
 }
 
-function fileToAttachment(file: File): Promise<FeedbackAttachment> {
+function fileToAttachment(file: File, signal?: AbortSignal): Promise<FeedbackAttachment> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.addEventListener('load', () => {
@@ -1916,6 +1983,10 @@ function fileToAttachment(file: File): Promise<FeedbackAttachment> {
       });
     });
     reader.addEventListener('error', () => reject(new Error('Could not read file.')));
+    const stop = () => reader.abort();
+    signal?.addEventListener('abort', stop);
+    reader.addEventListener('loadend', () => signal?.removeEventListener('abort', stop));
+    reader.addEventListener('abort', () => reject(new Error()));
     reader.readAsDataURL(file);
   });
 }
@@ -1950,7 +2021,7 @@ function getScreenshotFormControl(
 
   const includeScreenshot =
     initialValues?.includeScreenshot ??
-    (!isFullPageDisabled() || !hasSkippedComplexScreenshots(config.repo));
+    (!config.managed && (!isFullPageDisabled() || !hasSkippedComplexScreenshots(config.repo)));
 
   return `
     <div class="bd-screenshot-control">
@@ -2041,6 +2112,38 @@ async function submitFeedback(
   signal?: AbortSignal
 ) {
   if (signal?.aborted) return;
+  if (config.session && config.managed) {
+    const strings = managedStrings[config.managed.locale];
+    const pending = createModal(
+      root,
+      strings.feedbackFormTitle,
+      escapeWidgetText(strings.submitting)
+    );
+    pending.querySelector('.bd-close')?.addEventListener('click', () => {
+      if (pending.isConnected) window.BugDrop?.close();
+    });
+    let message: string;
+    try {
+      const result = await config.session.send(
+        {
+          title: data.title,
+          sections: [
+            { label: t().categoryLabel, text: data.category },
+            ...(data.description ? [{ label: t().descriptionLabel, text: data.description }] : []),
+          ],
+          screenshot: data.screenshot,
+          attachments: data.attachments,
+        },
+        data.sendConsoleLogs
+      );
+      message = strings.delivered + ' ' + strings.receipt + ' ' + result.receiptId;
+    } catch {
+      message = config.session.message;
+    }
+    pending.remove();
+    if (!signal?.aborted) await showRichStatus(root, message);
+    return;
+  }
   // Show submitting modal with loading state
   const modal = createModal(
     root,
@@ -2096,6 +2199,29 @@ async function submitFeedback(
       await submitFeedback(root, config, data, signal);
     }
   }
+}
+
+function showRichStatus(root: HTMLElement, message: string) {
+  _isModalOpen = true;
+  const modal = createModal(
+    root,
+    t().feedbackFormTitle,
+    '<p role="status" tabindex="-1">' + escapeWidgetText(message) + '</p>'
+  );
+  modal.querySelector<HTMLElement>('[role=status]')?.focus();
+  return new Promise<void>(resolve =>
+    modal.querySelector('.bd-close')?.addEventListener(
+      'click',
+      () => {
+        if (!modal.isConnected) return;
+        modal.remove();
+        finishLegacyModalClose(root);
+        _isModalOpen = false;
+        resolve();
+      },
+      { once: true }
+    )
+  );
 }
 
 function showSubmitError(root: HTMLElement, errorMessage: string): Promise<boolean> {

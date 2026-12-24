@@ -445,6 +445,8 @@ describe('legacy public plane preserves its explicit compatibility boundary', ()
     'src/index.ts',
     'src/widget/managed/transport.ts',
     'src/widget/managed/receipt.ts',
+    'src/widget/managed/rich-transport.ts',
+    'src/widget/managed/report.ts',
     'src/widget/managed/index.ts',
     'src/widget/classic-delivery.ts',
     'src/lib/evidence.ts',

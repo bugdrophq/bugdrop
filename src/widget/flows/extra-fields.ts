@@ -1,3 +1,4 @@
+import type { RichSession } from '../managed/session';
 import { isAllowedFlowAttachmentType, type FlowAttachment } from './field-validation';
 import type { AttachmentsField, CheckboxField } from './public-types';
 
@@ -46,7 +47,8 @@ export function createAttachmentsController(
   field: Readonly<AttachmentsField>,
   formId: string,
   instanceId: string,
-  answers: Readonly<Record<string, unknown>>
+  answers: Readonly<Record<string, unknown>>,
+  session?: RichSession
 ): ExtraFieldController {
   const scaffold = createScaffold(field, instanceId);
   scaffold.wrapper.classList.add('bdf-attachment');
@@ -77,7 +79,7 @@ export function createAttachmentsController(
     readFailed = false;
     scaffold.setError(input, null);
     const files = Array.from(input.files ?? []);
-    pending = readFiles(files, field)
+    pending = readFiles(files, field, session)
       .then(next => {
         if (version !== readVersion) return;
         values = next;
@@ -182,19 +184,24 @@ function createScaffold(
 
 async function readFiles(
   files: File[],
-  field: Readonly<AttachmentsField>
+  field: Readonly<AttachmentsField>,
+  session?: RichSession
 ): Promise<FlowAttachment[]> {
   if (files.length > (field.maxFiles ?? 5))
     throw new TypeError(`Select at most ${field.maxFiles ?? 5} attachments.`);
+  if (session && !(await session.collect())) throw new Error(session.message);
   return Promise.all(
-    files.map(file => readAttachment(file, field.maxFileSize ?? 5 * 1024 * 1024, field.accept))
+    files.map(file =>
+      readAttachment(file, field.maxFileSize ?? 5 * 1024 * 1024, field.accept, session?.signal)
+    )
   );
 }
 
 async function readAttachment(
   file: File,
   maxSize: number,
-  accept: ReadonlyArray<string> | undefined
+  accept: ReadonlyArray<string> | undefined,
+  signal?: AbortSignal
 ): Promise<FlowAttachment> {
   if (!isAllowedFlowAttachmentType(file.type))
     throw new TypeError(`${file.name} has an unsupported file type.`);
@@ -211,6 +218,10 @@ async function readAttachment(
     reader.addEventListener('error', () =>
       reject(new Error('Could not read the selected attachment.'))
     );
+    const stop = () => reader.abort();
+    signal?.addEventListener('abort', stop);
+    reader.addEventListener('loadend', () => signal?.removeEventListener('abort', stop));
+    reader.addEventListener('abort', () => reject(new Error()));
     reader.readAsDataURL(file);
   });
   return { name: file.name, type: file.type, size: file.size, dataUrl };

@@ -23,6 +23,7 @@ import { getCapturePickerStyle } from './capture-flow-style';
 import { constrainScreenshotSize } from './screenshot-size';
 
 export interface CaptureFlowConfig {
+  session?: { collect(): Promise<boolean> };
   screenshotMode: 'optional' | 'auto' | 'required';
   maxScreenshotSizeBytes?: number;
   screenshotScale?: number;
@@ -153,6 +154,7 @@ async function captureAutomaticScreenshot(
   const result = await captureWithLoading(root, undefined, config.screenshotScale, {
     allowChooseAgain: false,
     signal,
+    beforeCapture: config.session,
   });
   if (result.kind === 'cancelled') {
     return { ...emptyCaptureResult(), returnToForm: true };
@@ -177,6 +179,7 @@ async function captureChosenScreenshot(
 ): Promise<ChosenCaptureResult> {
   const screenshotChoice = await showScreenshotOptions(root, {
     allowSkip: !screenshotRequired,
+    disableViewport: !!config.session,
   });
 
   switch (screenshotChoice.kind) {
@@ -233,6 +236,7 @@ async function captureFromFullPageChoice(
   const result = await captureWithLoading(root, undefined, config.screenshotScale, {
     allowSkip: !screenshotRequired,
     signal,
+    beforeCapture: config.session,
   });
   if (result.kind === 'cancelled') return { kind: 'returnToForm' };
   if (result.kind === 'choose-again') return { kind: 'chooseAgain' };
@@ -280,6 +284,7 @@ async function captureFromElementChoice(
       pixelRatio: DEFAULT_SELECTED_ELEMENT_SCREENSHOT_PIXEL_RATIO,
     },
     signal,
+    beforeCapture: config.session,
   });
   if (result.kind === 'cancelled') return { kind: 'returnToForm' };
   if (result.kind === 'choose-again') return { kind: 'chooseAgain' };
@@ -316,6 +321,7 @@ async function captureFromAreaChoice(
   const result = await captureAreaWithLoading(root, rect, config.screenshotScale, {
     allowSkip: !screenshotRequired,
     signal,
+    beforeCapture: config.session,
   });
   if (result.kind === 'cancelled') return { kind: 'returnToForm' };
   if (result.kind === 'choose-again') return { kind: 'chooseAgain' };

@@ -18,16 +18,10 @@ export function createVariantManager(
   transport: VariantTransportConfig,
   runtime: { isLegacyModalOpen(): boolean } = { isLegacyModalOpen: () => false }
 ): VariantManager {
-  const variants = new Map<string, VariantDefinition>();
-
+  const define = createVariantRegistry();
   return {
     register(config) {
-      const normalized = validateAndFreezeVariantConfig(config);
-      if (variants.has(normalized.id)) {
-        throw new TypeError(`BugDrop variant is already registered: ${normalized.id}`);
-      }
-      const definition = normalizeVariantDefinition(normalized);
-      variants.set(normalized.id, definition);
+      const definition = define(config);
 
       const screen = definition.screens[0];
       const screenConfig = screen.config;
@@ -62,5 +56,18 @@ export function createVariantManager(
         },
       });
     },
+  };
+}
+
+export function createVariantRegistry() {
+  const variants = new Map<string, VariantDefinition>();
+  return (config: VariantConfig) => {
+    const normalized = validateAndFreezeVariantConfig(config);
+    if (variants.has(normalized.id)) {
+      throw new TypeError(`BugDrop variant is already registered: ${normalized.id}`);
+    }
+    const definition = normalizeVariantDefinition(normalized);
+    variants.set(normalized.id, definition);
+    return definition;
   };
 }
