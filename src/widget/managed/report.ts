@@ -86,8 +86,11 @@ function media(url: string, type: string) {
       url.startsWith(prefix) &&
       url.length - prefix.length <= 4 * Math.ceil(capabilities.fileLimit / 3)
   );
-  const bytes = Uint8Array.from(atob(url.slice(prefix.length)), c => c.charCodeAt(0));
-  check(bytes.length && bytes.length <= capabilities.fileLimit);
+  const binary = atob(url.slice(prefix.length));
+  check(binary.length && binary.length <= capabilities.fileLimit);
+  // Copy the binary string directly to avoid a callback for every byte.
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
 }
 

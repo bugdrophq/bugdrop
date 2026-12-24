@@ -49,6 +49,9 @@ it.each([
   { logs: ['token=[red'] },
   { attachments: Array(6).fill(example.attachments[0]) },
   { screenshot: 'data:image/png;base64,' },
+  { screenshot: 'data:image/jpeg;base64,AA==' },
+  { screenshot: 'data:image/png;base64,AA=A' },
+  { attachments: [{ ...example.attachments[0], size: 7 }] },
   { sections: [{ label: 'a', text: 'x'.repeat(65537) }] },
 ])('rejects invalid evidence before authorization %#', async change => {
   await expect(encodeReport(manifest, { ...example, ...change })).rejects.toThrow();
@@ -143,7 +146,7 @@ it.each([
 });
 it('bounds the complete evidence envelope at full file count and size', async () => {
   const part = 'data:image/png;base64,' + Buffer.alloc(5242880).toString('base64');
-  const { body } = await encodeReport(manifest, {
+  const { body, binding } = await encodeReport(manifest, {
     ...example,
     screenshot: part,
     attachments: Array.from({ length: 5 }, () => ({
@@ -155,4 +158,17 @@ it('bounds the complete evidence envelope at full file count and size', async ()
   });
   expect(body.size).toBeGreaterThan(6 * 5242880);
   expect(body.size).toBeLessThanOrEqual(32047108);
+  // Independently computed from the manifest, content and all six zero-filled parts.
+  expect(binding.payloadDigest).toBe('S5CYep1TViAet2LSlVib1EtmwW74gn966z1_kvXp0P4');
+  const wire = await crypto.subtle.digest('SHA-256', await body.arrayBuffer());
+  expect(Buffer.from(wire).toString('base64url')).toBe(
+    'V34D26Jbz2_PdlcRg-BqKEzIOid_p9Hk0ptrh4i7Uf0'
+  );
+});
+it('rejects a screenshot one byte too large even at the allowed encoded length', async () => {
+  // The extra byte fits in the final base64 quartet in place of the padding.
+  const screenshot = 'data:image/png;base64,' + Buffer.alloc(5242881).toString('base64');
+  await expect(encodeReport(manifest, { ...example, screenshot })).rejects.toThrow(
+    'Invalid report'
+  );
 });
