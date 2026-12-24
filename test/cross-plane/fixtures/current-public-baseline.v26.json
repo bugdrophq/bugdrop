@@ -2,7 +2,7 @@
   "schemaVersion": 26,
   "description": "Share the public renderer with V1 and explicitly negotiated rich submissions and include every shipped adapter in the public source fingerprint and protect console authorization values at capture and rendering. Sorted path + NUL + bytes + NUL.",
   "fileCount": 180,
-  "sha256": "3c554ee71a0411e42f85aa44dfea5d8b4143ae2e97495b69f0b622b91d72066b",
+  "sha256": "86053f79946e25d49d9c7b5cdf280212320427454e020c9f095915434221c409",
   "approvedDelta": {
     "previousBaseline": "current-public-baseline.v25.json",
     "previousSha256": "b7e04c89f75ec144583f94cf9438f5ad917a459c0da8150ad63f084b8e5251b9",

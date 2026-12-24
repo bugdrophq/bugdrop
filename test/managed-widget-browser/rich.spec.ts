@@ -814,3 +814,23 @@ for (const kind of ['flow', 'variant']) {
     expect(fixture.posts()).toBe(1);
   });
 }
+
+test('rich confirmation keeps Tab and Escape inside the modal after delivery', async ({ page }) => {
+  const fixture = await launch(page);
+  const submitted = page.evaluate(
+    input => BugDrop.registerVariant({ ...input, presentation: { kind: 'modal' } }).open().result,
+    config
+  );
+  await page.getByRole('textbox').fill('Feedback');
+  await page.locator('.bdv-submit').click();
+  expect((await submitted).status).toBe('submitted');
+  await expect(page.locator('.bdv-success')).toBeFocused();
+  const close = page.locator('.bdv-close');
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(close).toHaveCount(0);
+  expect(fixture.posts()).toBe(1);
+});

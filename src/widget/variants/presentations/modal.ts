@@ -111,7 +111,11 @@ export function openModalVariant<R extends Delivery>(input: ModalOpenInput<R>): 
     const active = shadow.activeElement;
     const first = focusable[0];
     const last = focusable.at(-1)!;
-    if (event.shiftKey && (active === first || !form.element.contains(active))) {
+    // A focused receipt is outside the tab order, with only Close remaining.
+    if (
+      first === last ||
+      (event.shiftKey && (active === first || !form.element.contains(active)))
+    ) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && active === last) {
