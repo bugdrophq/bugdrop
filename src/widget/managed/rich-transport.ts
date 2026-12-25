@@ -1,10 +1,13 @@
-import { parseOutcome, type TokenProvider } from './protocol';
+import { parseOutcome, type Binding, type TokenProvider } from './protocol';
 import { bounded, readResponse } from './transport';
 import { capabilities, encodeReport, type Report } from './report';
 import type { RecoveryGuard } from './recovery';
 
-import type { Receipt as Delivered, SessionProvider } from './rich-api';
+import type { Receipt as Delivered, ReportConsent, SessionProvider } from './rich-api';
 export type Failure = 'blocked' | 'unavailable' | 'indeterminateWithoutSubmission';
+export type RichConsent = ReportConsent & {
+  rootAuthorization?: Binding & { phase: 'held' | 'armed' };
+};
 export interface RichOptions {
   applicationId: string;
   endpoint: string;
@@ -101,34 +104,59 @@ function result(status: number, value: Record<string, unknown>): Delivered | Fai
   return 'indeterminateWithoutSubmission';
 }
 
+export type Prepared = Awaited<ReturnType<typeof encodeReport>>;
+type Hold = (binding: Binding) => boolean;
+
 export async function deliver(
   options: RichOptions,
   report: Report,
   signal: AbortSignal,
   refresh: () => Promise<number>,
-  onDispatch: () => void
+  onDispatch: () => void,
+  held?: Hold
 ) {
-  const { applicationId, endpoint, guard, provider } = options;
+  const { applicationId } = options;
   const policyRevision = await refresh();
-  const { body, binding } = await encodeReport(
+  const prepared = await encodeReport(
     { applicationId, origin: location.origin, submissionId: crypto.randomUUID(), policyRevision },
     report
   );
+  return sendPrepared(options, prepared, signal, refresh, onDispatch, { held });
+}
+
+export async function sendPrepared(
+  options: RichOptions,
+  prepared: Prepared,
+  signal: AbortSignal,
+  refresh: () => Promise<number>,
+  onDispatch: () => void,
+  { held, retry }: { held?: Hold; retry?: (phase: 'armed' | 'spent') => boolean }
+) {
+  const { endpoint, guard, provider } = options;
+  const { body, binding } = prepared;
   if (!(await guard.acquire())) return 'indeterminateWithoutSubmission';
   let outcome: Delivered | Failure = 'unavailable';
   try {
     await refresh();
+    signal.throwIfAborted();
+    if (retry && (!retry('armed') || guard.isBlocked(true))) return 'blocked';
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(30000)]);
+    const pending = bounded(Promise.resolve(provider(binding)), deadline);
+    // The SDK masks provider errors. A host must positively declare a local
+    // stop during the call, before any issuer request. Never infer one later.
+    const declared = held?.(binding);
     let token: string;
     try {
-      token = await bounded(
-        Promise.resolve(provider(binding)),
-        AbortSignal.any([signal, AbortSignal.timeout(30000)])
-      );
+      token = await pending;
     } catch {
+      if (declared && !deadline.aborted && held?.(binding)) return prepared;
       return 'unavailable';
     }
+    if (declared) return 'blocked';
     await refresh();
     signal.throwIfAborted();
+    // Approval is single-use. The host must spend it before contacting its issuer.
+    if (retry && (!retry('spent') || guard.isBlocked(true))) return 'blocked';
     outcome = 'indeterminateWithoutSubmission';
     onDispatch();
     const response = await request(

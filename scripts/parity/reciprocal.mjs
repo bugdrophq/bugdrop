@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { qualifyPacked, checkCaptures } from './packed.mjs';
+import { verifyHeld } from './held.mjs';
 import { compareEntries } from './entries.mjs';
 
 const sdk = resolve(process.argv[2]);
@@ -38,7 +39,7 @@ run(
   '--output-dir',
   join(out, 'release')
 );
-const expected = '2bf6ccf580772dec48dd7b4f612b1d0e4586baa9057a8884f0df1f7b63480f98';
+const expected = '65a2537fea47382d7a5f5058e11547a7a0d9785fa67d7a8d188de63c8a92c1a2';
 assert.equal(hash(script), expected, 'Reviewed Widget bytes changed');
 run(widget, 'node', 'scripts/parity/browser.mjs', script, out);
 run(sdk, 'npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund');
@@ -56,6 +57,7 @@ try {
   const entries = await compareEntries(script, consumer.directory, out);
   run(widget, 'node', 'scripts/parity/paired.mjs', script, join(out, 'direct'));
   await qualifyPacked(script, out, entries, pin);
+  await verifyHeld(script, entries);
   for (const entry of ['direct', 'root', 'opt-in']) checkCaptures(join(out, entry));
   assert.equal(hash(script), expected);
 } finally {
