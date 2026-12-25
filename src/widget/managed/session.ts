@@ -1,5 +1,13 @@
+import { park, takeHeld } from './held';
 import { createRecoveryGuard } from './recovery';
-import { discover, deliver, type RichOptions, type Failure } from './rich-transport';
+import {
+  discover,
+  deliver,
+  sendPrepared,
+  type RichOptions,
+  type Failure,
+  type Prepared,
+} from './rich-transport';
 import { printable, redactRichLog, type Report } from './report';
 import { managedStrings, type ManagedLocale } from './strings';
 
@@ -7,17 +15,20 @@ export type RichInstall = Omit<RichOptions, 'guard'> & { locale: ManagedLocale }
 // The console is page-wide. Forward synchronous consent diagnostics only to
 // the original console, including when another form is checking its session.
 let checkingConsent = false;
-function principal(install: RichInstall) {
+function consent(install: RichInstall) {
   if (checkingConsent) return null;
   checkingConsent = true;
   try {
-    return install.session()?.signal ?? null;
+    return install.session();
   } finally {
     checkingConsent = false;
   }
 }
 
 export class RichSession {
+  private retry?: Prepared;
+  private heldUntil = 0;
+  private parked = false;
   private readonly controller = new AbortController();
   readonly signal = this.controller.signal;
   private readonly options: RichOptions;
@@ -43,7 +54,7 @@ export class RichSession {
         new URL('/v1/submissions', install.endpoint).href
       ),
     };
-    this.principal = principal(install);
+    this.principal = consent(install)?.signal ?? null;
     this.principal?.addEventListener('abort', this.deny, { signal: this.signal });
     window.addEventListener('pagehide', this.deny, { signal: this.signal });
     document.addEventListener('visibilitychange', this.deny, { signal: this.signal });
@@ -59,7 +70,7 @@ export class RichSession {
     return this.failure === 'indeterminateWithoutSubmission' ? 'unresolved' : this.failure;
   }
   get message() {
-    return managedStrings[this.install.locale][this.failure];
+    return managedStrings[this.install.locale][this.parked ? 'held' : this.failure];
   }
   private deny = () => {
     if (this.signal.aborted) return;
@@ -67,6 +78,7 @@ export class RichSession {
     this.invalidate(this.message);
   };
   close() {
+    this.retry = undefined;
     clearTimeout(this.renewal);
     clearTimeout(this.timer);
     this.stopLogs();
@@ -78,7 +90,56 @@ export class RichSession {
       !document.hidden &&
       this.principal &&
       !this.principal.aborted &&
-      this.principal === principal(this.install)
+      this.principal === consent(this.install)?.signal
+    );
+  }
+  private matches(binding: Prepared['binding'], phase: 'held' | 'armed') {
+    const current = consent(this.install);
+    const value = current?.rootAuthorization;
+    return (
+      !!current &&
+      this.principal === current.signal &&
+      !this.signal.aborted &&
+      !document.hidden &&
+      !current.signal.aborted &&
+      Date.now() < this.expires &&
+      value?.phase === phase &&
+      value.submissionId === binding.submissionId &&
+      value.payloadDigest === binding.payloadDigest
+    );
+  }
+  async startDefault() {
+    const previous = takeHeld(this.install);
+    if (!previous) {
+      await this.start();
+      return false;
+    }
+    // Take the only copy before awaiting discovery. Cancel, edits and deactivation
+    // cannot make it available to another open.
+    this.attempted = true;
+    this.revision = previous.revision;
+    this.heldUntil = this.expires = previous.expires;
+    const { binding } = previous.prepared;
+    const phase = this.matches(binding, 'held') ? 'held' : 'armed';
+    if (this.principal !== previous.principal || !this.matches(binding, phase))
+      throw new Error(this.message);
+    await this.start();
+    if (!this.matches(binding, phase)) throw new Error(this.message);
+    if (phase === 'held') {
+      // Opening early cannot arm the host or extend the original lease.
+      this.save(previous.prepared);
+      throw new Error(this.message);
+    }
+    this.retry = previous.prepared;
+    return true;
+  }
+  async retryDefault() {
+    const prepared = this.retry;
+    this.retry = undefined;
+    if (!prepared || !this.matches(prepared.binding, 'armed')) throw new Error(this.message);
+    const armed = () => this.matches(prepared.binding, 'armed');
+    return this.finish(
+      sendPrepared(this.options, prepared, this.signal, this.refresh, this.onDispatch, { armed })
     );
   }
   async start() {
@@ -111,7 +172,7 @@ export class RichSession {
     )
       throw new Error(this.message);
     this.revision = policy.revision;
-    this.expires = policy.expiresAt;
+    this.expires = this.heldUntil ? Math.min(this.heldUntil, policy.expiresAt) : policy.expiresAt;
     clearTimeout(this.timer);
     const remaining = this.expires - Date.now();
     this.timer = setTimeout(this.deny, Math.max(0, remaining));
@@ -188,7 +249,7 @@ export class RichSession {
       });
     }
   }
-  async send(report: Report, sendLogs = false) {
+  async send(report: Report, sendLogs = false, allowHold = false) {
     if (this.attempted || this.signal.aborted) throw new Error(this.message);
     this.attempted = true;
     clearTimeout(this.renewal);
@@ -207,16 +268,38 @@ export class RichSession {
           };
         })
       : [{ label: strings.titleLabel, text: title }];
-    const outcome = await deliver(
-      this.options,
-      { ...report, title, sections, logs },
-      this.signal,
-      this.refresh,
-      () => {
-        this.failure = 'indeterminateWithoutSubmission';
-        clearTimeout(this.timer);
-      }
-    ).catch(() => this.failure);
+    return this.finish(
+      deliver(
+        this.options,
+        { ...report, title, sections, logs },
+        this.signal,
+        this.refresh,
+        this.onDispatch,
+        allowHold ? binding => this.matches(binding, 'held') : undefined
+      )
+    );
+  }
+  private onDispatch = () => {
+    this.failure = 'indeterminateWithoutSubmission';
+    clearTimeout(this.timer);
+  };
+  private save(prepared: Prepared) {
+    if (
+      this.principal &&
+      this.matches(prepared.binding, 'held') &&
+      !this.options.guard.isBlocked()
+    ) {
+      park(this.install, this.principal, this.revision, this.expires, prepared);
+      this.parked = true;
+    }
+  }
+  private async finish(result: ReturnType<typeof deliver>) {
+    const outcome = await result.catch(() => this.failure);
+    if (typeof outcome !== 'string' && 'binding' in outcome) {
+      this.save(outcome);
+      this.deny();
+      throw new Error(this.message);
+    }
     if (typeof outcome === 'string') {
       this.failure = outcome;
       this.deny();

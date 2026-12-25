@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 27,
+  "description": "Keep one explicitly held root report in memory until its original consent or policy lease ends. Require separate host approval and user confirmation before a single retry. Sorted path + NUL + bytes + NUL.",
+  "fileCount": 181,
+  "sha256": "1edd18251abbb2c868a062e74f7ee726a3f4b73c3186e3adc756c9695105db4b",
+  "approvedDelta": {
+    "previousBaseline": "current-public-baseline.v26.json",
+    "previousSha256": "c93fc8e57aeb40129d4ce54798287fc47b8e14840c15e462a42a78553279d372",
+    "baseCommit": "08533d1cbcb9cca9d09c9082d39b2c54ce765dd5",
+    "changedPublicSources": [
+      "src/widget/index.ts",
+      "src/widget/managed/held.ts",
+      "src/widget/managed/index.ts",
+      "src/widget/managed/rich-transport.ts",
+      "src/widget/managed/session.ts",
+      "src/widget/managed/strings.ts"
+    ],
+    "reason": "Keep one explicitly held root report in memory until its original consent or policy lease ends. Require separate host approval and user confirmation before a single retry."
+  }
+}

@@ -1,7 +1,7 @@
 import { createRecoveryGuard } from './recovery';
 import { createSubmission } from './transport';
 import { isSubmissionToken, type Binding, type TokenProvider } from './protocol';
-import type { ReportConsent, SessionProvider } from './rich-api';
+import type { RichConsent } from './rich-transport';
 import type { RichInstall } from './session';
 import type { TextSubmission } from './receipt';
 import type { ManagedWidgetAPI, ManagedWidgetHost } from './ui';
@@ -86,17 +86,23 @@ export function requestsManaged(script: HTMLScriptElement): boolean {
 export type ManagedInstall =
   TextSubmission | (Omit<TextSubmission, 'guard' | 'createSubmission'> & { rich: RichInstall });
 
-function resolveSession(name: string | undefined): SessionProvider | null {
+function resolveSession(name: string | undefined): RichInstall['session'] | null {
   if (!name || !providerName.test(name)) return null;
   const callback: unknown = Reflect.get(window, name);
   if (typeof callback !== 'function') return null;
   return () => {
     try {
       if (Reflect.get(window, name) !== callback) return null;
-      const current: ReportConsent | null = Reflect.apply(callback, window, []);
-      return current?.reportConsent === true && current.signal instanceof AbortSignal
-        ? { signal: current.signal, reportConsent: true }
-        : null;
+      const current: RichConsent | null = Reflect.apply(callback, window, []);
+      if (current?.reportConsent !== true || !(current.signal instanceof AbortSignal)) return null;
+      const { signal, rootAuthorization } = current;
+      if (!rootAuthorization) return { signal, reportConsent: true };
+      const { phase, submissionId, payloadDigest } = rootAuthorization;
+      return {
+        signal,
+        reportConsent: true,
+        rootAuthorization: { phase, submissionId, payloadDigest },
+      };
     } catch {
       return null;
     }

@@ -1260,9 +1260,15 @@ async function openFeedbackFlow(
     });
     signal.addEventListener('abort', () => session.close(), { once: true });
     try {
-      await session.start();
-      if (!signal.aborted)
-        await runPrivateDefaultJourney(root, { ...config, session }, opts, signal);
+      const retry = await session.startDefault();
+      if (signal.aborted) return;
+      if (retry) {
+        const strings = managedStrings[config.managed.locale];
+        if (await showSubmitError(root, strings.authorizationFailed)) {
+          if (!signal.aborted)
+            await submitRich(root, strings, session, () => session.retryDefault(), signal);
+        } else if (!signal.aborted) finishLegacyModalClose(root);
+      } else await runPrivateDefaultJourney(root, { ...config, session }, opts, signal);
     } catch {
       session.close();
       if (!signal.aborted) await showRichStatus(root, session.message);
@@ -2157,6 +2163,32 @@ async function prepareDefaultReport(config: WidgetConfig, data: FeedbackData) {
   return { headers, report };
 }
 
+async function submitRich(
+  root: HTMLElement,
+  strings: ManagedStrings,
+  session: RichSession,
+  send: () => ReturnType<RichSession['send']>,
+  signal?: AbortSignal
+) {
+  const pending = createModal(
+    root,
+    strings.feedbackFormTitle,
+    escapeWidgetText(strings.richSubmitting)
+  );
+  pending.querySelector('.bd-close')?.addEventListener('click', () => {
+    if (pending.isConnected) window.BugDrop?.close();
+  });
+  let message: string;
+  try {
+    const result = await send();
+    message = strings.delivered + ' ' + strings.receipt + ' ' + result.receiptId;
+  } catch {
+    message = session.message;
+  }
+  pending.remove();
+  if (!signal?.aborted) await showRichStatus(root, message);
+}
+
 async function submitFeedback(
   root: HTMLElement,
   config: WidgetConfig,
@@ -2166,35 +2198,29 @@ async function submitFeedback(
   if (signal?.aborted) return;
   if (config.session && config.managed) {
     const strings = managedStrings[config.managed.locale];
-    const pending = createModal(
+    const session = config.session;
+    return submitRich(
       root,
-      strings.feedbackFormTitle,
-      escapeWidgetText(strings.richSubmitting)
+      strings,
+      session,
+      () =>
+        session.send(
+          {
+            title: data.title,
+            sections: [
+              { label: t().categoryLabel, text: data.category },
+              ...(data.description
+                ? [{ label: t().descriptionLabel, text: data.description }]
+                : []),
+            ],
+            screenshot: data.screenshot,
+            attachments: data.attachments,
+          },
+          data.sendConsoleLogs,
+          true
+        ),
+      signal
     );
-    pending.querySelector('.bd-close')?.addEventListener('click', () => {
-      if (pending.isConnected) window.BugDrop?.close();
-    });
-    let message: string;
-    try {
-      const result = await config.session.send(
-        {
-          title: data.title,
-          sections: [
-            { label: t().categoryLabel, text: data.category },
-            ...(data.description ? [{ label: t().descriptionLabel, text: data.description }] : []),
-          ],
-          screenshot: data.screenshot,
-          attachments: data.attachments,
-        },
-        data.sendConsoleLogs
-      );
-      message = strings.delivered + ' ' + strings.receipt + ' ' + result.receiptId;
-    } catch {
-      message = config.session.message;
-    }
-    pending.remove();
-    if (!signal?.aborted) await showRichStatus(root, message);
-    return;
   }
   // Show submitting modal with loading state
   const modal = createModal(

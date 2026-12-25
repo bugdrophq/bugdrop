@@ -58,7 +58,7 @@ it.each([
 });
 
 import { afterEach, vi } from 'vitest';
-import { deliver, discover } from '../src/widget/managed/rich-transport';
+import { deliver, discover, sendPrepared } from '../src/widget/managed/rich-transport';
 import { capabilities } from '../src/widget/managed/report';
 const controller = new AbortController();
 function fixture() {
@@ -171,4 +171,73 @@ it('rejects a screenshot one byte too large even at the allowed encoded length',
   await expect(encodeReport(manifest, { ...example, screenshot })).rejects.toThrow(
     'Invalid report'
   );
+});
+
+it('never keeps a declared hold after authorization timed out or accepts a late token', async () => {
+  const options = fixture();
+  const encoded = await encodeReport(manifest, example);
+  const deadline = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+  const network = vi.fn();
+  vi.stubGlobal('fetch', network);
+  const late = Promise.withResolvers<string>();
+  const called = Promise.withResolvers<void>();
+  options.provider.mockImplementation(async () => {
+    called.resolve();
+    return late.promise;
+  });
+  try {
+    const pending = sendPrepared(
+      options,
+      encoded,
+      controller.signal,
+      async () => 7,
+      () => {},
+      { held: () => true }
+    );
+    await called.promise;
+    expect(timeout).toHaveBeenCalledWith(30000);
+    deadline.abort();
+    expect(await pending).toBe('unavailable');
+    late.resolve('synthetic');
+    await late.promise;
+    expect(network).not.toHaveBeenCalled();
+    expect(options.guard.release).toHaveBeenCalledOnce();
+  } finally {
+    timeout.mockRestore();
+  }
+});
+
+it('sends the same sealed bytes once and keeps the recovery marker after delivery timeout', async () => {
+  const options = fixture();
+  const encoded = await encodeReport(manifest, example);
+  const dispatched = Promise.withResolvers<void>();
+  const network = vi.fn(async () => {
+    dispatched.resolve();
+    return new Promise<Response>(() => {});
+  });
+  vi.stubGlobal('fetch', network);
+  vi.useFakeTimers();
+  try {
+    const pending = sendPrepared(
+      options,
+      encoded,
+      controller.signal,
+      async () => 7,
+      () => {},
+      { armed: () => true }
+    );
+    await dispatched.promise;
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(await pending).toBe('indeterminateWithoutSubmission');
+    expect(network).toHaveBeenCalledOnce();
+    expect(network).toHaveBeenCalledWith(
+      options.endpoint,
+      expect.objectContaining({ body: encoded.body })
+    );
+    expect(options.provider).toHaveBeenCalledExactlyOnceWith(encoded.binding);
+    expect(options.guard.release).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });

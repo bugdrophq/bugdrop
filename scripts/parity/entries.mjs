@@ -48,12 +48,13 @@ const files = capabilities.mediaTypes.map((mimeType, index) => ({
   buffer: Buffer.from('Synthetic ' + mimeType),
 }));
 
-async function bundle(directory, entry) {
+export async function bundle(directory, entry) {
   const opt = entry === 'opt-in';
   const { outputFiles } = await build({
     stdin: {
       resolveDir: directory,
-      contents: `import { ${opt ? 'BugDropOptIn' : 'BugDrop'} as sdk } from '@bugdrophq/bugdrop${opt ? '/opt-in' : ''}'; window.SDK = sdk;`,
+      contents: `import { ${opt ? 'BugDropOptIn' : 'BugDrop'} as sdk } from '@bugdrophq/bugdrop${opt ? '/opt-in' : ''}'; window.SDK = sdk;
+        ${opt ? '' : "import { createAnonymousTokenProvider } from '@bugdrophq/bugdrop'; window.issue = createAnonymousTokenProvider();"}`,
     },
     bundle: true,
     platform: 'browser',
@@ -420,3 +421,5 @@ export async function compareEntries(script, directory, out) {
   }
   return { root, 'opt-in': opt };
 }
+
+export { app, capabilities, decode, endpoint, origin, receiptId };
