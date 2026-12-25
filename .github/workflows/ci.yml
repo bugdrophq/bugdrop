@@ -153,7 +153,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '22.22.3'
           cache: 'npm'
 
       - name: Install dependencies
@@ -161,6 +161,23 @@ jobs:
 
       - name: Verify legacy compatibility provenance
         run: npm run verify:legacy-compat
+
+      - name: Check out the reciprocal browser SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bugdrophq/bugdrop-sdk-typescript
+          ref: 483ad4b8d4b77d3eff4e47e605f61084b6045ac7
+          path: dist/reciprocal-sdk
+          persist-credentials: false
+
+      # Build the release before the development suites populate public/.
+      - name: Compare direct and packed Widget integrations
+        run: |
+          mv dist/reciprocal-sdk "$RUNNER_TEMP/reciprocal-sdk"
+          npx playwright install --with-deps chromium webkit firefox
+          npm install --prefix "$RUNNER_TEMP/sdk-tools" --ignore-scripts --no-audit --no-fund npm@11.19.1
+          export PATH="$RUNNER_TEMP/sdk-tools/node_modules/.bin:$PATH"
+          node scripts/parity/reciprocal.mjs "$RUNNER_TEMP/reciprocal-sdk" "$RUNNER_TEMP/reciprocal"
 
       - name: Run unit tests
         run: npm test -- --coverage

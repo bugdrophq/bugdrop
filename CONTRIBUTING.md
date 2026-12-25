@@ -112,6 +112,40 @@ against a pinned Widget revision. Update those pins through reviewed PRs when
 qualifying a new counterpart. Widget CI also exercises the previous supported
 SDK with presentation disabled for that older package.
 
+### Reciprocal checks and independent releases
+
+Use a clean checkout before any development build, with Node 22.22.3,
+npm 11.19.1 and Playwright Chromium, WebKit and Firefox installed. Run
+`node scripts/parity/reciprocal.mjs /absolute/sdk /absolute/new-output`
+with a disposable checkout of the exact public SDK revision from CI. The
+runner installs and builds that SDK, checks the actual tarball and compiled
+pin, and exercises both packed entries with the same Widget-owned journeys
+as the direct tag. It checks settled rich form pixels separately from the
+intermediate screenshots. Synthetic media tests compare browser transport
+bytes only. They do not establish that an upload service accepts the media.
+
+Keep the SDK checkout, tarball and released defaults fixed for Widget-only work.
+Review the canonical release-mode digest in `scripts/parity/reciprocal.mjs`
+alongside any intentional product change. A mismatch blocks CI. The SDK's
+independent qualification runner retains its own historic Widget and test
+hashes. Neither check selects a new hosted default. Classify new public surface
+in the parity inventory with an owner, compatibility rationale and positive and
+negative tests. Widget owns the pending rich handshake and registration cases
+until separate SDK adoption. Published V1 clients keep their seven methods,
+explicit show and unsent drafts. Classic keeps close cancellation and launcher
+policy. Rich requires explicit authorization and consent, omits classic device
+metadata and identity, and returns a receipt in place of an Issue link.
+Conditional screens work. Conditional Issue sections remain unsupported on
+both paths. Keep integrations requiring them on their existing pins.
+
+The release workflow requires a full successful queue run for the exact
+target, including both preview paths, independent Issue readback and cleanup.
+It binds the classic record to that observation, the dispatch attempt, the
+plan and the actual release bytes. Dry runs verify the same record without
+authorizing a deployment. Missing, expired (24 hours), ambiguous or mismatched
+evidence blocks promotion. Preserve rollback and requalify before proceeding.
+This gate requires no SDK publication or signing key.
+
 ### Exercising the candidate rich contract
 
 Run `npm run test:parity:paired -- /path/to/widget.js /path/to/screenshots`

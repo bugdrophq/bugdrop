@@ -104,6 +104,7 @@ export function workflowBundle() {
 }
 
 export function disabledV2WorkflowBundle({
+  repository = 'mean-weasel/bugdrop',
   previousTag = 'v1.55.0',
   nextTag = 'v1.55.1',
   bump = 'patch',
@@ -135,6 +136,7 @@ export function disabledV2WorkflowBundle({
   const requestPlan = buildRequestPlan({
     dispatch: normalizeDispatch({
       ...workflowContext(false).dispatch,
+      repository,
       targetSha,
       bump,
     }),
@@ -208,7 +210,7 @@ export function disabledV2WorkflowBundle({
     generatedAt: timestamp,
     latest: 'widget.js',
     mode: 'release',
-    repository: 'mean-weasel/bugdrop',
+    repository,
     schema:
       retention.mode !== 'disabled'
         ? 'bugdrop.versions-manifest/v2'

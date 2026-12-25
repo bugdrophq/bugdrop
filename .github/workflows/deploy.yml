@@ -199,6 +199,7 @@ jobs:
     outputs:
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
       plan_identity: ${{ steps.bundle.outputs.plan_identity }}
+      classic_observation: ${{ steps.classic.outputs.observation }}
       plan_key: ${{ steps.bundle.outputs.plan_key }}
       tag: ${{ steps.bundle.outputs.tag }}
     steps:
@@ -293,6 +294,13 @@ jobs:
             echo "tag=$tag"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Bind protected queue results to the exact release bytes
+        id: classic
+        env:
+          RELEASE_TARGET: ${{ inputs.target_sha }}
+          PLAN_IDENTITY: ${{ steps.bundle.outputs.plan_identity }}
+        run: node controller/scripts/release/classic.mjs issue "$RUNNER_TEMP/release-plan"
+
       - name: Upload immutable candidate and State 2 evidence
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -321,6 +329,13 @@ jobs:
         with:
           artifact-ids: ${{ needs.verify-candidate.outputs.artifact_id }}
           path: approved
+
+      - name: Verify classic release evidence
+        env:
+          RELEASE_TARGET: ${{ inputs.target_sha }}
+          PLAN_IDENTITY: ${{ needs.verify-candidate.outputs.plan_identity }}
+          CLASSIC_OBSERVATION: ${{ needs.verify-candidate.outputs.classic_observation }}
+        run: node controller/scripts/release/classic.mjs verify approved
 
       - name: Revalidate the canonical dry-run handoff
         shell: bash
@@ -501,6 +516,14 @@ jobs:
           test "$(jq -er '.status' authorization.json)" = 'mutation-authorized'
           echo 'proceed=true' >> "$GITHUB_OUTPUT"
 
+      - name: Verify classic release evidence
+        if: steps.revalidate.outputs.proceed == 'true'
+        env:
+          RELEASE_TARGET: ${{ inputs.target_sha }}
+          PLAN_IDENTITY: ${{ needs.verify-candidate.outputs.plan_identity }}
+          CLASSIC_OBSERVATION: ${{ needs.verify-candidate.outputs.classic_observation }}
+        run: node controller/scripts/release/classic.mjs verify approved
+
       - name: Derive authenticated live identity
         if: steps.revalidate.outputs.proceed == 'true'
         id: expected
@@ -610,6 +633,13 @@ jobs:
           cp -R release-state/static-package/. candidate/.release-static-package/
           diff -qr release-state/static-package candidate/.release-static-package
 
+      - name: Verify classic release evidence
+        env:
+          RELEASE_TARGET: ${{ inputs.target_sha }}
+          PLAN_IDENTITY: ${{ needs.verify-candidate.outputs.plan_identity }}
+          CLASSIC_OBSERVATION: ${{ needs.verify-candidate.outputs.classic_observation }}
+        run: node controller/scripts/release/classic.mjs verify release-state
+
       - name: Deploy once and reconcile every command outcome
         id: deploy
         shell: bash
@@ -698,6 +728,13 @@ jobs:
           artifact-ids: ${{ needs.verify-candidate.outputs.artifact_id }}
           path: approved
 
+      - name: Verify classic release evidence
+        env:
+          RELEASE_TARGET: ${{ inputs.target_sha }}
+          PLAN_IDENTITY: ${{ needs.verify-candidate.outputs.plan_identity }}
+          CLASSIC_OBSERVATION: ${{ needs.verify-candidate.outputs.classic_observation }}
+        run: node controller/scripts/release/classic.mjs verify approved
+
       - name: Materialize exactly six authenticated subjects without rebuilding
         shell: bash
         run: |
@@ -785,6 +822,13 @@ jobs:
           artifact-ids: ${{ needs.verify-candidate.outputs.artifact_id }},${{ needs.approval-baseline.outputs.artifact_id }},${{ needs.attest-release.outputs.artifact_id }}
           path: release-state
           merge-multiple: true
+
+      - name: Verify classic release evidence
+        env:
+          RELEASE_TARGET: ${{ inputs.target_sha }}
+          PLAN_IDENTITY: ${{ needs.verify-candidate.outputs.plan_identity }}
+          CLASSIC_OBSERVATION: ${{ needs.verify-candidate.outputs.classic_observation }}
+        run: node controller/scripts/release/classic.mjs verify release-state
 
       - name: Resume exact publication through authoritative inspection
         id: publish
