@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, renameSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, renameSync, writeFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -20,9 +20,11 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const response = await fetch(url, { redirect: 'error', credentials: 'omit' });
 assert.equal(response.status, 200);
 const widget = Buffer.from(await response.arrayBuffer());
-const candidate = readFileSync('public/widget.js');
+const [, , artifact = 'public/widget.js', fixtures] = process.argv;
+const candidate = readFileSync(artifact);
 const candidateUrl = `https://widget.bugdrop.dev/widget.managed.${hash(candidate)}.js`;
 assert.equal(hash(widget), digest);
+if (fixtures) writeFileSync(join(fixtures, 'legacy.js'), widget);
 const origin = 'https://bugdrop.localhost/';
 const browser = await chromium.launch();
 
@@ -47,7 +49,7 @@ async function observe(entry, script, targetUrl = url) {
         return route.fulfill({ body: candidate, contentType: 'application/javascript' });
       if (target === url)
         return route.fulfill({ body: widget, contentType: 'application/javascript' });
-      if (target === origin + 'widget.js') return route.fulfill({ path: 'public/widget.js' });
+      if (target === origin + 'widget.js') return route.fulfill({ path: artifact });
       return route.abort();
     });
     await page.goto(origin);
