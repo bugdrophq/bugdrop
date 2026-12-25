@@ -172,12 +172,22 @@ jobs:
 
       # Build the release before the development suites populate public/.
       - name: Compare direct and packed Widget integrations
+        id: reciprocal
         run: |
           mv dist/reciprocal-sdk "$RUNNER_TEMP/reciprocal-sdk"
           npx playwright install --with-deps chromium webkit firefox
           npm install --prefix "$RUNNER_TEMP/sdk-tools" --ignore-scripts --no-audit --no-fund npm@11.19.1
           export PATH="$RUNNER_TEMP/sdk-tools/node_modules/.bin:$PATH"
           node scripts/parity/reciprocal.mjs "$RUNNER_TEMP/reciprocal-sdk" "$RUNNER_TEMP/reciprocal"
+
+      - name: Preserve mismatched synthetic form images and geometry
+        if: failure() && steps.reciprocal.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reciprocal-mismatch-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/reciprocal/mismatch/
+          if-no-files-found: ignore
+          retention-days: 1
 
       - name: Run unit tests
         run: npm test -- --coverage

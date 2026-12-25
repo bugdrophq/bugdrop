@@ -65,3 +65,15 @@ it.each([
     CLASSIC_OBSERVATION: '${{ needs.verify-candidate.outputs.classic_observation }}',
   });
 });
+
+it('preserves only the synthetic mismatch diagnostics when reciprocal comparison fails', () => {
+  const lane = steps('ci', 'test');
+  const compare = lane.findIndex(step => step.id === 'reciprocal');
+  expect(compare).toBeGreaterThan(0);
+  expect(lane[compare].run).toContain('node scripts/parity/reciprocal.mjs');
+  const upload = lane[compare + 1];
+  expect(upload.if).toBe("failure() && steps.reciprocal.outcome == 'failure'");
+  expect(upload.uses).toMatch(/^actions\/upload-artifact@[a-f0-9]{40}$/);
+  expect(upload.with.path).toBe('${{ runner.temp }}/reciprocal/mismatch/');
+  expect(upload.with['retention-days']).toBe(1);
+});

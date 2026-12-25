@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { compareView, formView, waitForPaint } from './visual.mjs';
 import { build } from 'esbuild';
 import { chromium, firefox, webkit, expect } from '@playwright/test';
 
@@ -340,23 +340,16 @@ async function exercise(browser, viewport, entry, code, bytes, out, group = 0) {
     const dialog = host.getByRole('dialog');
     await expect(dialog).toHaveAccessibleName(/.+/);
     await expect(host.locator('#title')).toBeFocused();
+    await waitForPaint(host);
     await host.locator('#title').fill(title);
     await host.locator('#description').fill(description);
+    await waitForPaint(host);
     await host.locator('#include-screenshot').uncheck();
     await host.locator('#title').focus();
-    // The pinned journey captures intermediate interactions. Compare a settled
-    // full viewport separately, with identical focus and scroll position.
-    let last;
-    await expect
-      .poll(async () => {
-        const shot = await page.screenshot({ animations: 'disabled', caret: 'hide' });
-        const same = last?.equals(shot);
-        last = shot;
-        return same;
-      })
-      .toBe(true);
-    writeFileSync(join(out, id + '.png'), last);
-    const visual = hash(last);
+    await expect(host.locator('#title')).toHaveValue(title);
+    await expect(host.locator('#description')).toHaveValue(description);
+    await expect(host.locator('#include-screenshot')).not.toBeChecked();
+    const visual = await formView(page, host, id, out);
     if (browser.browserType().name() === 'chromium' && viewport.width === 1280) {
       const batch = files.slice(group * 4, group * 4 + 4);
       await host.locator('#attachment-upload').setInputFiles(batch);
@@ -386,7 +379,7 @@ async function exercise(browser, viewport, entry, code, bytes, out, group = 0) {
     }
     assert.deepEqual(requests, [origin + '/proxy/widget.js']);
     assert.deepEqual(unexpected, []);
-    console.log('Compared', id, visual);
+    console.log('Compared', id, hash(visual.image));
     return visual;
   } finally {
     await page.close();
@@ -414,16 +407,12 @@ export async function compareEntries(script, directory, out) {
           await check('classic');
           await check('classic', undefined, 1);
           const files = await check('direct', undefined, 1);
-          assert.equal(await check('root', root, 1), files);
-          assert.equal(await check('opt-in', opt, 1), files);
+          await compareView(browser, out, files, await check('root', root, 1));
+          await compareView(browser, out, files, await check('opt-in', opt, 1));
         }
         const tag = await check('direct');
-        assert.equal(await check('root', root), tag, 'Root presentation differs from direct tag');
-        assert.equal(
-          await check('opt-in', opt),
-          tag,
-          'Opt-in presentation differs from direct tag'
-        );
+        await compareView(browser, out, tag, await check('root', root));
+        await compareView(browser, out, tag, await check('opt-in', opt));
       }
     } finally {
       await browser.close();
