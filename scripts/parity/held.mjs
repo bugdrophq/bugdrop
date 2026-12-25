@@ -9,7 +9,7 @@ const file = Buffer.from(
 
 // A real packed root provider stops locally before calling its issuer. Approval
 // is deliberately outside the modal. It must not issue or send anything itself.
-export async function checkHeld(browser, script, code, width, scenario = 'deliver') {
+async function checkHeld(browser, script, code, width, scenario = 'deliver') {
   const mobile = width < 1000;
   const page = await browser.newPage({
     viewport: { width, height: mobile ? 844 : 900 },
@@ -21,6 +21,7 @@ export async function checkHeld(browser, script, code, width, scenario = 'delive
     posts = [],
     unexpected = [];
   let revision = 7;
+  let clockOffset = 0;
   let discoveries = 0;
   try {
     await page.route('**/*', async route => {
@@ -42,7 +43,7 @@ export async function checkHeld(browser, script, code, width, scenario = 'delive
               applicationId: app,
               origin,
               policyRevision: revision,
-              expiresAt: Date.now() + 29000,
+              expiresAt: Date.now() + clockOffset + 29000,
               challenge: req.headers()['x-bugdrop-challenge'],
               capabilities,
             },
@@ -50,8 +51,18 @@ export async function checkHeld(browser, script, code, width, scenario = 'delive
         }
         if (req.method() === 'POST' && url.pathname === '/api/bugdrop-capability/v1/') {
           issued.push(req.postDataJSON());
+          if (scenario === 'remove-owner')
+            await page.evaluate(() => {
+              const marker = Object.keys(localStorage).find(key =>
+                key.startsWith('bugdrop:unresolved:v1:')
+              );
+              if (!marker) throw Error('Missing active recovery marker');
+              localStorage.removeItem(marker);
+            });
           if (scenario === 'revoke-during') await page.evaluate(() => principal.abort());
           if (scenario === 'change-during') revision++;
+          if (scenario === 'hold-during')
+            await page.evaluate(() => (window.hold = { ...bindings[0], phase: 'held' }));
           if (scenario === 'issuer-error') return route.abort();
           return route.fulfill({
             headers: { 'Cache-Control': 'no-store' },
@@ -71,6 +82,7 @@ export async function checkHeld(browser, script, code, width, scenario = 'delive
       if (req.resourceType() !== 'stylesheet') unexpected.push(req.url());
       return route.abort();
     });
+    if (scenario === 'visible-expiry') await page.clock.install();
     await page.goto(origin);
     await page.addScriptTag({ content: code });
     await page.evaluate(
@@ -167,6 +179,13 @@ export async function checkHeld(browser, script, code, width, scenario = 'delive
     await expect(status).toBeVisible();
     assert.equal(await page.evaluate(() => bindings.length), 1);
     assert.equal(await page.evaluate(() => console.log === original), true);
+    if (scenario === 'visible-expiry') {
+      await expect(status).toContainText('Authorization paused');
+      await page.clock.fastForward(31000);
+      await expect(status).toContainText('no longer available');
+      assert.deepEqual([issued.length, posts.length], [0, 0]);
+      return;
+    }
     if (mobile) await host.locator('.bd-close').tap();
     else await page.keyboard.press('Escape');
     await expect(host.getByRole('dialog')).toHaveCount(0);
@@ -185,7 +204,10 @@ export async function checkHeld(browser, script, code, width, scenario = 'delive
       if (scenario === 'visibility') document.dispatchEvent(new Event('visibilitychange'));
       if (scenario === 'pagehide') window.dispatchEvent(new PageTransitionEvent('pagehide'));
     }, scenario);
-    if (scenario === 'expiry') await page.clock.setFixedTime(new Date(Date.now() + 31000));
+    if (scenario === 'expiry') {
+      clockOffset = 31000;
+      await page.clock.setFixedTime(new Date(Date.now() + clockOffset));
+    }
     if (scenario === 'policy') revision++;
     if (scenario === 'principal')
       await page.evaluate(() => (window.principal = new AbortController()));
@@ -193,6 +215,8 @@ export async function checkHeld(browser, script, code, width, scenario = 'delive
     await activate(page.locator('#open'));
     await expect(title.or(retry).or(status)).toBeVisible();
     assert.deepEqual([issued.length, posts.length], [0, 0]);
+    if (scenario === 'expiry')
+      assert.equal(discoveries, before, 'expired report must be dropped before policy refresh');
     if (
       [
         'generic',
@@ -233,7 +257,11 @@ export async function checkHeld(browser, script, code, width, scenario = 'delive
           el.click();
         });
       else await activate(retry);
-      if (['revoke-during', 'change-during', 'issuer-error'].includes(scenario)) {
+      if (
+        ['revoke-during', 'change-during', 'issuer-error', 'remove-owner', 'hold-during'].includes(
+          scenario
+        )
+      ) {
         await expect(status).toContainText(scenario === 'issuer-error' ? 'unavailable' : 'blocked');
         assert.deepEqual([issued.length, posts.length], [1, 0]);
         await page.evaluate(() => client.close());
@@ -315,6 +343,9 @@ export async function verifyHeld(script, entries) {
           'change-during',
           'revoke-during',
           'issuer-error',
+          'remove-owner',
+          'visible-expiry',
+          'hold-during',
         ]) {
           await checkHeld(
             browser,

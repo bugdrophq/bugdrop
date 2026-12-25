@@ -48,7 +48,7 @@ const files = capabilities.mediaTypes.map((mimeType, index) => ({
   buffer: Buffer.from('Synthetic ' + mimeType),
 }));
 
-export async function bundle(directory, entry) {
+async function bundle(directory, entry) {
   const opt = entry === 'opt-in';
   const { outputFiles } = await build({
     stdin: {

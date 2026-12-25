@@ -4,6 +4,7 @@ import {
   discover,
   deliver,
   sendPrepared,
+  type RichConsent,
   type RichOptions,
   type Failure,
   type Prepared,
@@ -15,7 +16,7 @@ export type RichInstall = Omit<RichOptions, 'guard'> & { locale: ManagedLocale }
 // The console is page-wide. Forward synchronous consent diagnostics only to
 // the original console, including when another form is checking its session.
 let checkingConsent = false;
-function consent(install: RichInstall) {
+function consent(install: RichInstall): RichConsent | null {
   if (checkingConsent) return null;
   checkingConsent = true;
   try {
@@ -28,7 +29,7 @@ function consent(install: RichInstall) {
 export class RichSession {
   private retry?: Prepared;
   private heldUntil = 0;
-  private parked = false;
+  parked?: { signal: AbortSignal; expired: string };
   private readonly controller = new AbortController();
   readonly signal = this.controller.signal;
   private readonly options: RichOptions;
@@ -93,7 +94,7 @@ export class RichSession {
       this.principal === consent(this.install)?.signal
     );
   }
-  private matches(binding: Prepared['binding'], phase: 'held' | 'armed') {
+  private matches(binding: Prepared['binding'], phase: 'held' | 'armed' | 'spent') {
     const current = consent(this.install);
     const value = current?.rootAuthorization;
     return (
@@ -103,9 +104,11 @@ export class RichSession {
       !document.hidden &&
       !current.signal.aborted &&
       Date.now() < this.expires &&
-      value?.phase === phase &&
-      value.submissionId === binding.submissionId &&
-      value.payloadDigest === binding.payloadDigest
+      (phase === 'spent'
+        ? value === undefined
+        : value?.phase === phase &&
+          value.submissionId === binding.submissionId &&
+          value.payloadDigest === binding.payloadDigest)
     );
   }
   async startDefault() {
@@ -137,9 +140,9 @@ export class RichSession {
     const prepared = this.retry;
     this.retry = undefined;
     if (!prepared || !this.matches(prepared.binding, 'armed')) throw new Error(this.message);
-    const armed = () => this.matches(prepared.binding, 'armed');
+    const retry = (phase: 'armed' | 'spent') => this.matches(prepared.binding, phase);
     return this.finish(
-      sendPrepared(this.options, prepared, this.signal, this.refresh, this.onDispatch, { armed })
+      sendPrepared(this.options, prepared, this.signal, this.refresh, this.onDispatch, { retry })
     );
   }
   async start() {
@@ -289,8 +292,8 @@ export class RichSession {
       this.matches(prepared.binding, 'held') &&
       !this.options.guard.isBlocked()
     ) {
-      park(this.install, this.principal, this.revision, this.expires, prepared);
-      this.parked = true;
+      const signal = park(this.install, this.principal, this.revision, this.expires, prepared);
+      this.parked = { signal, expired: managedStrings[this.install.locale].holdExpired };
     }
   }
   private async finish(result: ReturnType<typeof deliver>) {

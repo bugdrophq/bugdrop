@@ -39,7 +39,7 @@ run(
   '--output-dir',
   join(out, 'release')
 );
-const expected = 'fadbf63371dcdeee2bbdcb5e38f7406062b67ac7a28cb75d89c1923a95d4aeb0';
+const expected = '65a2537fea47382d7a5f5058e11547a7a0d9785fa67d7a8d188de63c8a92c1a2';
 assert.equal(hash(script), expected, 'Reviewed Widget bytes changed');
 run(widget, 'node', 'scripts/parity/browser.mjs', script, out);
 run(sdk, 'npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund');

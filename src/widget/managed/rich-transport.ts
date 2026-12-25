@@ -3,7 +3,7 @@ import { bounded, readResponse } from './transport';
 import { capabilities, encodeReport, type Report } from './report';
 import type { RecoveryGuard } from './recovery';
 
-import type { Receipt as Delivered, ReportConsent } from './rich-api';
+import type { Receipt as Delivered, ReportConsent, SessionProvider } from './rich-api';
 export type Failure = 'blocked' | 'unavailable' | 'indeterminateWithoutSubmission';
 export type RichConsent = ReportConsent & {
   rootAuthorization?: Binding & { phase: 'held' | 'armed' };
@@ -12,7 +12,7 @@ export interface RichOptions {
   applicationId: string;
   endpoint: string;
   provider: TokenProvider;
-  session: () => RichConsent | null;
+  session: SessionProvider;
   guard: RecoveryGuard;
 }
 
@@ -130,7 +130,7 @@ export async function sendPrepared(
   signal: AbortSignal,
   refresh: () => Promise<number>,
   onDispatch: () => void,
-  { held, armed }: { held?: Hold; armed?: () => boolean }
+  { held, retry }: { held?: Hold; retry?: (phase: 'armed' | 'spent') => boolean }
 ) {
   const { endpoint, guard, provider } = options;
   const { body, binding } = prepared;
@@ -139,7 +139,7 @@ export async function sendPrepared(
   try {
     await refresh();
     signal.throwIfAborted();
-    if (armed && (guard.isBlocked() || !armed())) return 'blocked';
+    if (retry && (!retry('armed') || guard.isBlocked(true))) return 'blocked';
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(30000)]);
     const pending = bounded(Promise.resolve(provider(binding)), deadline);
     // The SDK masks provider errors. A host must positively declare a local
@@ -155,7 +155,8 @@ export async function sendPrepared(
     if (declared) return 'blocked';
     await refresh();
     signal.throwIfAborted();
-    if (armed && guard.isBlocked()) return 'blocked';
+    // Approval is single-use. The host must spend it before contacting its issuer.
+    if (retry && (!retry('spent') || guard.isBlocked(true))) return 'blocked';
     outcome = 'indeterminateWithoutSubmission';
     onDispatch();
     const response = await request(

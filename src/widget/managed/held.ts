@@ -32,6 +32,7 @@ export function park(
   window.addEventListener('pagehide', discard, { signal });
   document.addEventListener('visibilitychange', discard, { signal });
   waiting.set(install, { prepared, principal, revision, expires, discard });
+  return signal;
 }
 
 export function takeHeld(install: RichInstall) {

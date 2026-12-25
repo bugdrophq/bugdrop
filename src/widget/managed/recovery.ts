@@ -1,6 +1,6 @@
 /** Only an opaque unresolved marker is persisted, never feedback, identity or capabilities. */
 export interface RecoveryGuard {
-  isBlocked(): boolean;
+  isBlocked(requireOwner?: boolean): boolean;
   acquire(): Promise<boolean>;
   release(): Promise<void>;
 }
@@ -14,10 +14,11 @@ export function createRecoveryGuard(applicationId: string, endpoint: string): Re
     return localStorage.getItem(key);
   }
   return {
-    isBlocked() {
+    isBlocked(requireOwner = false) {
       try {
         const value = read();
-        return failed || (value !== null && value !== owner);
+        // An empty slot permits a new claim but cannot authorize an in-flight retry.
+        return failed || ((requireOwner || value !== null) && value !== owner);
       } catch {
         failed = true;
         return true;

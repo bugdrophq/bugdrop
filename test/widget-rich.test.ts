@@ -225,7 +225,7 @@ it('sends the same sealed bytes once and keeps the recovery marker after deliver
       controller.signal,
       async () => 7,
       () => {},
-      { armed: () => true }
+      { retry: () => true }
     );
     await dispatched.promise;
     await vi.advanceTimersByTimeAsync(60000);

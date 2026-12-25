@@ -1256,7 +1256,7 @@ async function openFeedbackFlow(
     const session = new RichSession(config.managed.rich, message => {
       if (signal.aborted) return;
       window.BugDrop?.close();
-      showRichStatus(root, message);
+      showRichStatus(root, message, session.parked);
     });
     signal.addEventListener('abort', () => session.close(), { once: true });
     try {
@@ -1271,7 +1271,7 @@ async function openFeedbackFlow(
       } else await runPrivateDefaultJourney(root, { ...config, session }, opts, signal);
     } catch {
       session.close();
-      if (!signal.aborted) await showRichStatus(root, session.message);
+      if (!signal.aborted) await showRichStatus(root, session.message, session.parked);
     } finally {
       session.close();
       if (_activeDefaultJourneyController === controller) {
@@ -2279,19 +2279,26 @@ async function submitFeedback(
   }
 }
 
-function showRichStatus(root: HTMLElement, message: string) {
+function showRichStatus(root: HTMLElement, message: string, parked?: RichSession['parked']) {
   _isModalOpen = true;
   const modal = createModal(
     root,
     t().feedbackFormTitle,
     '<p role="status" tabindex="-1">' + escapeWidgetText(message) + '</p>'
   );
-  modal.querySelector<HTMLElement>('[role=status]')?.focus();
+  const status = modal.querySelector<HTMLElement>('[role=status]')!;
+  status.focus();
+  const expire = () => {
+    if (parked) status.textContent = parked.expired;
+  };
+  if (parked?.signal.aborted) expire();
+  else parked?.signal.addEventListener('abort', expire, { once: true });
   return new Promise<void>(resolve =>
     modal.querySelector('.bd-close')?.addEventListener(
       'click',
       () => {
         if (!modal.isConnected) return;
+        parked?.signal.removeEventListener('abort', expire);
         modal.remove();
         finishLegacyModalClose(root);
         _isModalOpen = false;
