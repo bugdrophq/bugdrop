@@ -109,6 +109,18 @@ afterEach(async () => {
 });
 
 describe('internal default-flow build selector', () => {
+  it('ships both full MIT notices in the minified release and its versioned copies', async () => {
+    const { files } = await build(undefined, 'notices');
+    const bundle = files['widget.js'].toString('utf8');
+    const notice = bundle.match(/^\/\*![\s\S]*?\*\//)?.[0] ?? '';
+    for (const path of ['LICENSE', 'node_modules/html-to-image/LICENSE']) {
+      expect(notice).toContain((await readFile(join(ROOT, path), 'utf8')).trim());
+    }
+    for (const name of ['widget.v9.js', 'widget.v9.9.js', 'widget.v9.9.9.js']) {
+      expect(files[name]).toEqual(files['widget.js']);
+    }
+  });
+
   it('defaults to flow and restores byte-identical fixed rollback output', async () => {
     const fixedBefore = await build('fixed', 'fixed-before');
     const flowBuild = await build(undefined, 'flow');
@@ -151,6 +163,7 @@ describe('internal default-flow build selector', () => {
     const gitlessCandidate = await mkdtemp(join(tmpdir(), 'bugdrop-fixed-candidate-'));
     tempRoots.push(controller, gitlessCandidate);
     await cp(join(ROOT, 'scripts'), join(controller, 'scripts'), { recursive: true });
+    await cp(join(ROOT, 'LICENSE'), join(controller, 'LICENSE'));
     await cp(join(ROOT, 'package.json'), join(gitlessCandidate, 'package.json'));
     await cp(join(ROOT, 'tsconfig.json'), join(gitlessCandidate, 'tsconfig.json'));
     await cp(join(ROOT, 'src'), join(gitlessCandidate, 'src'), { recursive: true });
@@ -192,7 +205,13 @@ describe('internal default-flow build selector', () => {
       environment: { PATH: `${fakeBin}:${process.env.PATH ?? ''}` },
     });
     await expect(readFile(gitMarker)).rejects.toThrow();
-    expect(createHash('sha256').update(fixed.files['widget.js']).digest('hex')).toBe(
+    // The historical rollback code must stay byte-identical after the notice.
+    const bundle = fixed.files['widget.js'].toString('utf8');
+    const notice = bundle.match(/^\/\*![\s\S]*?\*\/\n/)?.[0] ?? '';
+    expect(notice).toContain(
+      (await readFile(join(gitlessCandidate, 'node_modules/html-to-image/LICENSE'), 'utf8')).trim()
+    );
+    expect(createHash('sha256').update(bundle.slice(notice.length)).digest('hex')).toBe(
       '43eed5cd5134d802b675bbf8a5b28b4fff85224bfdd5a649dbf7ff31b6e6ece7'
     );
   }, 20_000);

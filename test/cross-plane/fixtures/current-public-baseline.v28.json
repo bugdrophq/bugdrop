@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 28,
+  "description": "Include the BugDrop and bundled html-to-image MIT notices in the widget without changing executable code. Sorted path + NUL + bytes + NUL.",
+  "fileCount": 181,
+  "sha256": "8081a94b710ec8e4e12116a83ca3a5152a0cc452b0bd924edf5a38d6dd86ed2d",
+  "approvedDelta": {
+    "previousBaseline": "current-public-baseline.v27.json",
+    "previousSha256": "ca5545dc6872120cc26da8c4cf9c9fd8fcbef188aecf91f5b01ad6d952f1f15e",
+    "baseCommit": "ddded006c8ea822242a4f3607c01081facb82df6",
+    "changedPublicSources": ["scripts/build-widget.js"],
+    "reason": "Include the BugDrop and bundled html-to-image MIT notices in the widget without changing executable code."
+  }
+}
