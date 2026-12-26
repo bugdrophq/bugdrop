@@ -2615,8 +2615,12 @@ test.describe('Widget Build', () => {
     const response = await request.get('/widget.js');
     const content = await response.text();
 
-    // IIFE pattern starts with (()=>{ or similar
-    expect(content).toMatch(/^\s*["']use strict["'];?\s*\(\s*\(\s*\)\s*=>\s*\{/);
+    const notice = content.match(/^\/\*![\s\S]*?\*\//)?.[0] ?? '';
+    expect(notice).toContain('BugDrop\nMIT License');
+    expect(notice).toContain('html-to-image\nMIT License');
+    expect(content.slice(notice.length)).toMatch(
+      /^\s*["']use strict["'];?\s*\(\s*\(\s*\)\s*=>\s*\{/
+    );
   });
 
   test('versioned widget files are accessible', async ({ request }) => {
