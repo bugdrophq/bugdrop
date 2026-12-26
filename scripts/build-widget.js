@@ -128,6 +128,7 @@ async function controllerIdentity() {
   const fixedBaselineFiles = await listSourceFiles(FIXED_DEFAULT_BASELINE_ROOT);
   const paths = [
     fileURLToPath(import.meta.url),
+    join(CONTROLLER_ROOT, 'LICENSE'),
     join(CONTROLLER_ROOT, 'scripts/release/canonical-json.mjs'),
     join(CONTROLLER_ROOT, 'scripts/release/static-assets.mjs'),
     ...fixedBaselineFiles.map(path => join(FIXED_DEFAULT_BASELINE_ROOT, path)),
@@ -271,6 +272,24 @@ function repositoryFromRemote(remote) {
   return match?.[1];
 }
 
+async function widgetNotices(sourceDir, inputs) {
+  const notices = [['BugDrop', join(CONTROLLER_ROOT, 'LICENSE')]];
+  // Older candidates may omit the renderer. Use the copy esbuild actually resolved.
+  for (const path of Object.keys(inputs)) {
+    const renderer = path.match(/^(.*\bnode_modules\/html-to-image)\//);
+    if (!renderer) continue;
+    notices.push(['html-to-image', resolve(sourceDir, renderer[1], 'LICENSE')]);
+    break;
+  }
+  const sections = [];
+  for (const [name, path] of notices) {
+    const text = (await readFile(path, 'utf8')).trim().replaceAll('\r\n', '\n');
+    if (!text || text.includes('*/')) throw new Error(`Invalid license notice for ${name}`);
+    sections.push(`${name}\n${text}`);
+  }
+  return Buffer.from(`/*!\n${sections.join('\n\n')}\n*/\n`);
+}
+
 async function bundleCandidate({ sourceDir, version, enableTestHooks, defaultFlowRuntime }) {
   const entry = join(sourceDir, 'src/widget/index.ts');
   const fixedBaseline =
@@ -289,6 +308,7 @@ async function bundleCandidate({ sourceDir, version, enableTestHooks, defaultFlo
     entryPoints: [fixedBaseline?.entry ?? entry],
     format: 'iife',
     logLevel: 'silent',
+    metafile: true,
     minify: true,
     outfile: 'widget.js',
     plugins:
@@ -338,7 +358,8 @@ async function bundleCandidate({ sourceDir, version, enableTestHooks, defaultFlo
   if (!enableTestHooks && bytes.includes('__bugdropMockToPng')) {
     throw new Error('Production widget build unexpectedly contains test screenshot hook');
   }
-  return bytes;
+  const notices = await widgetNotices(sourceDir, result.metafile.inputs);
+  return Buffer.concat([notices, bytes]);
 }
 
 function screenshotCloneHook() {

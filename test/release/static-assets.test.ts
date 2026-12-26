@@ -373,7 +373,9 @@ describe('controller-owned build CLI', () => {
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
     expect(await readFile(join(outputDir, 'index.html'), 'utf8')).toContain('Older candidate');
-    expect(await readFile(join(outputDir, 'widget.js'), 'utf8')).toContain('1.56.0');
+    const bundle = await readFile(join(outputDir, 'widget.js'), 'utf8');
+    expect(bundle).toContain('1.56.0');
+    expect(bundle).not.toContain('html-to-image');
   });
 
   it.each([
