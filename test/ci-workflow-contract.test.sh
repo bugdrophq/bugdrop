@@ -151,8 +151,8 @@ grep -Fq 'persist-credentials: false' <<< "$coverage_block" ||
   fail 'coverage checkout must not persist repository credentials'
 grep -Fq 'uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2' <<< "$coverage_block" ||
   fail 'coverage artifact download must use the reviewed immutable Node 24 action'
-grep -Fq 'codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1' <<< "$coverage_block" ||
-  fail 'Codecov action must use the reviewed immutable v7.1.1 commit'
+grep -Fq 'codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0' <<< "$coverage_block" ||
+  fail 'Codecov action must use the reviewed immutable v7.2.0 commit'
 grep -Fq 'files: coverage/lcov.info' <<< "$coverage_block" ||
   fail 'Codecov upload must select the exact LCOV report'
 grep -Fq 'disable_search: true' <<< "$coverage_block" ||

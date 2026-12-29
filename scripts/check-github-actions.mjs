@@ -52,6 +52,7 @@ const approvedReleases = new Map([
   ['actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec', 'v5.0.1'],
   ['codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f', 'v7.0.0'],
   ['codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5', 'v7.1.1'],
+  ['codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32', 'v7.2.0'],
   ['github/codeql-action/analyze@5595ccaf912efad79be6eef63a5619ff05969be3', 'v4.37.6'],
   ['github/codeql-action/analyze@db488ddef3bf6cb639b32c2e9a7c0a7ea8271d28', 'v4.37.8'],
   ['github/codeql-action/analyze@cdf488f595d80d6e07e03d4674febd5ab45fa938', 'v4.37.9'],
